@@ -42,6 +42,23 @@ public final class Pruebas {
         ok(Conexion.esPorCertificado(new IOException("x", new java.security.cert.CertificateException("otra tele"))), "huella distinta");
         ok(Conexion.esPorCertificado(new IOException("SSLV3_ALERT_CERTIFICATE_UNKNOWN")), "la tele rechaza el certificado");
         ok(!Conexion.esPorCertificado(new IOException("Connection reset by peer")), "un corte no es falta de permiso");
+
+        ok(!telefono.certificado.getSubjectX500Principal().equals(tele.certificado.getSubjectX500Principal()), "nombres distintos");
+
+        Plazo quieta = new Plazo(0);
+        ok(!quieta.vencido(15999) && quieta.vencido(16000), "sin latidos ni botones vence a los 16 s");
+        Plazo apretando = new Plazo(0);
+        for (long t = 0; t <= 60000; t += 500) {
+            apretando.enviado(t);
+            ok(!apretando.vencido(t + 499), "apretar seguido no es una caída");
+        }
+        ok(apretando.vencido(76000), "al soltar, si no vuelve el latido, vence");
+        Plazo muerta = new Plazo(0);
+        muerta.enviado(9000);
+        muerta.enviado(12000);
+        ok(muerta.vencido(16000), "con el latido atrasado, insistir no alarga la espera");
+        muerta.llego(16000);
+        ok(!muerta.vencido(31999), "un latido la renueva");
         System.out.println("Pruebas del protocolo: todas bien");
     }
 

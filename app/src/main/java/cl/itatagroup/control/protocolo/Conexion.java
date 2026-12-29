@@ -1,6 +1,8 @@
 package cl.itatagroup.control.protocolo;
 
+import java.io.FilterInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.SocketTimeoutException;
 import java.security.GeneralSecurityException;
 import java.security.cert.CertificateException;
@@ -18,8 +20,8 @@ import javax.net.ssl.SSLSocket;
  */
 public final class Conexion {
     static final int PUERTO = 6466;
-    /** La tele manda un latido cada 5 s: tres perdidos y la conexión está muerta. */
-    private static final int ESPERA_LATIDO_MS = 16000;
+    /** Cada cuánto se revisa el {@link Plazo} mientras no llega nada. */
+    private static final int REVISION_MS = 2000;
 
     public static final int INICIO_LARGA = 1, FIN_LARGA = 2, CORTA = 3;
 
@@ -50,6 +52,7 @@ public final class Conexion {
     private final String huella;
     private final Oyente oyente;
     private final ExecutorService escritura = Executors.newSingleThreadExecutor();
+    private final Plazo plazo = new Plazo(ahora());
     private volatile SSLSocket socket;
     private volatile boolean lista;
     private volatile boolean cerrada;
@@ -71,10 +74,14 @@ public final class Conexion {
         boolean saludada = false;
         String detalle;
         try {
-            socket = identidad.conectar(host, PUERTO, huella, ESPERA_LATIDO_MS);
+            SSLSocket s = identidad.conectar(host, PUERTO, huella, (int) Plazo.MUERTA_MS);
+            socket = s;
+            s.setSoTimeout(REVISION_MS);
+            plazo.llego(ahora());
+            InputStream entrada = new Paciente(s.getInputStream());
             saludada = true;
             while (!cerrada) {
-                byte[] mensaje = Proto.leerMensaje(socket.getInputStream());
+                byte[] mensaje = Proto.leerMensaje(entrada);
                 saludada = false;
                 atender(mensaje);
             }
@@ -91,6 +98,34 @@ public final class Conexion {
         cerrar();
         cerrarSocket(); // si cerraron mientras conectaba, el de cerrar() no alcanzó a ver el socket
         if (avisar) oyente.caida(motivo, detalle);
+    }
+
+    private static long ahora() {
+        return System.nanoTime() / 1_000_000;
+    }
+
+    /** Sigue esperando hasta que venza el {@link Plazo}, sin perder lo que ya se leyó de un mensaje a medias. */
+    private final class Paciente extends FilterInputStream {
+        Paciente(InputStream in) {
+            super(in);
+        }
+
+        @Override public int read() throws IOException {
+            byte[] b = new byte[1];
+            return read(b, 0, 1) < 0 ? -1 : b[0] & 0xFF;
+        }
+
+        @Override public int read(byte[] b, int desde, int largo) throws IOException {
+            while (true) {
+                try {
+                    int n = in.read(b, desde, largo);
+                    plazo.llego(ahora());
+                    return n;
+                } catch (SocketTimeoutException e) {
+                    if (cerrada || plazo.vencido(ahora())) throw e;
+                }
+            }
+        }
     }
 
     /** Distingue «no te conozco» de un corte cualquiera durante el saludo TLS, que solo merece reintentar. */
@@ -174,6 +209,7 @@ public final class Conexion {
                 try {
                     socket.getOutputStream().write(datos);
                     socket.getOutputStream().flush();
+                    plazo.enviado(ahora());
                 } catch (IOException e) {
                     cerrarSocket(); // despierta al hilo de lectura, que avisa la caída
                 }

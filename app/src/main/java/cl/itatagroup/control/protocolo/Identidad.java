@@ -57,14 +57,16 @@ public final class Identidad {
         KeyPair par = generador.generateKeyPair();
 
         byte[] sha256ConRsa = der(0x30, der(0x06, hex("2A864886F70D01010B")), der(0x05));
-        byte[] nombre = der(0x30, der(0x31, der(0x30,
-                der(0x06, hex("550403")), der(0x0C, "control-tv".getBytes(StandardCharsets.UTF_8)))));
+        BigInteger serie = new BigInteger(120, new SecureRandom()).setBit(120);
+        // El nombre lleva algo propio de cada teléfono: la tele guarda uno solo por nombre y el último borraría al anterior.
+        byte[] nombre = der(0x30, der(0x31, der(0x30, der(0x06, hex("550403")),
+                der(0x0C, ("control-tv " + serie.toString(16).substring(0, 12)).getBytes(StandardCharsets.UTF_8)))));
         byte[] vigencia = der(0x30,
                 der(0x17, "200101000000Z".getBytes(StandardCharsets.US_ASCII)),
                 der(0x18, "20991231235959Z".getBytes(StandardCharsets.US_ASCII)));
         byte[] cuerpo = der(0x30,
                 der(0xA0, der(0x02, new byte[] {2})), // versión 3
-                der(0x02, new BigInteger(120, new SecureRandom()).setBit(120).toByteArray()),
+                der(0x02, serie.toByteArray()),
                 sha256ConRsa, nombre, vigencia, nombre,
                 par.getPublic().getEncoded());
 
