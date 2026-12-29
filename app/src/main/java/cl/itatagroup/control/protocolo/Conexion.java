@@ -3,6 +3,8 @@ package cl.itatagroup.control.protocolo;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.net.SocketTimeoutException;
 import java.security.GeneralSecurityException;
 import java.security.cert.CertificateException;
@@ -22,6 +24,7 @@ public final class Conexion {
     static final int PUERTO = 6466;
     /** Cada cuánto se revisa el {@link Plazo} mientras no llega nada. */
     private static final int REVISION_MS = 2000;
+    private static final int ESPERA_COMPROBAR_MS = 4000;
 
     public static final int INICIO_LARGA = 1, FIN_LARGA = 2, CORTA = 3;
 
@@ -104,6 +107,19 @@ public final class Conexion {
         return System.nanoTime() / 1_000_000;
     }
 
+    /**
+     * ¿La tele sigue ahí para esta conexión? Abre y cierra otra al mismo puerto, sin tocar la que está en uso. Si el
+     * teléfono ya sale por otra dirección es que cambió de red, y la de antes no sirve aunque la tele responda.
+     */
+    private boolean responde() {
+        try (Socket s = new Socket()) {
+            s.connect(new InetSocketAddress(host, PUERTO), ESPERA_COMPROBAR_MS);
+            return s.getLocalAddress().equals(socket.getLocalAddress());
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
     /** Sigue esperando hasta que venza el {@link Plazo}, sin perder lo que ya se leyó de un mensaje a medias. */
     private final class Paciente extends FilterInputStream {
         Paciente(InputStream in) {
@@ -123,6 +139,10 @@ public final class Conexion {
                     return n;
                 } catch (SocketTimeoutException e) {
                     if (cerrada || plazo.vencido(ahora())) throw e;
+                    if (plazo.dudoso(ahora())) {
+                        if (!responde() && !responde()) throw e;
+                        plazo.llego(ahora());
+                    }
                 }
             }
         }

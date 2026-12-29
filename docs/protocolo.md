@@ -10,8 +10,9 @@ Todo va por TLS con certificado de cliente; cada mensaje es protobuf precedido d
 - **Control**, puerto 6466 (`Conexion`): la tele reconoce al teléfono por su certificado. La app guarda la huella del
   de la tele al emparejar y no se conecta a otra que responda en su lugar.
 - La tele manda un latido cada 5 s, pero **solo si nadie le habla**: cada orden reinicia su cuenta y apretando seguido no
-  late nunca (medido el 29/12/2026: 34 s sin latidos). Por eso las órdenes también cuentan (`Plazo`): se da por caída a
-  los 16 s sin latidos ni órdenes. Con el latido ya atrasado (8 s), una orden más no alarga la espera.
+  late nunca (medido el 29/12/2026: 34 s sin latidos). Por eso (`Plazo`) se da por caída a los 16 s
+  sin latidos **ni órdenes**. Si se siguen mandando órdenes y pasan 20 s sin recibir nada, la app abre otra conexión al
+  mismo puerto para saber si la tele sigue ahí: si no responde dos veces, o el teléfono ya sale por otra dirección, se da por caída.
 - Solo late la tele. Si la app le manda un latido, responde con un error y **cuelga**.
 
 ## Trampas

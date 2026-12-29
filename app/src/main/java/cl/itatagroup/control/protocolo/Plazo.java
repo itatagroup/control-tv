@@ -5,26 +5,30 @@ package cl.itatagroup.control.protocolo;
  * reinicia su cuenta, así que mientras se aprietan botones seguido no late nunca y ese silencio no es una caída.
  */
 final class Plazo {
-    /** Tres latidos perdidos. */
+    /** Sin latidos ni órdenes: tres latidos perdidos. */
     static final long MUERTA_MS = 16000;
-    /** Con este silencio el latido ya viene atrasado: apretar otro botón no compra más tiempo. */
-    static final long ATRASADO_MS = 8000;
+    /** Sin recibir nada aunque haya órdenes: no se sabe si la tele está, hay que comprobarlo. */
+    static final long DUDA_MS = 20000;
 
-    private long desde;
+    private long recibido, actividad;
 
     Plazo(long ahora) {
-        desde = ahora;
+        llego(ahora);
     }
 
     synchronized void llego(long ahora) {
-        desde = ahora;
+        recibido = actividad = ahora;
     }
 
     synchronized void enviado(long ahora) {
-        if (ahora - desde < ATRASADO_MS) desde = ahora;
+        actividad = ahora;
     }
 
     synchronized boolean vencido(long ahora) {
-        return ahora - desde >= MUERTA_MS;
+        return ahora - actividad >= MUERTA_MS;
+    }
+
+    synchronized boolean dudoso(long ahora) {
+        return ahora - recibido >= DUDA_MS;
     }
 }
