@@ -6,6 +6,7 @@
       <TextView android:id="@+id/nombre" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:ellipsize="end" android:textColor="@color/texto" android:textSize="16sp" android:textStyle="bold"/>
       <TextView android:id="@+id/estado" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:ellipsize="end" android:textColor="@color/texto_suave" android:textSize="13sp" android:accessibilityLiveRegion="polite"/>
     </LinearLayout>
+    <ImageButton android:id="@+id/actualizar" android:layout_width="52dp" android:layout_height="match_parent" android:layout_marginLeft="4dp" android:layout_marginRight="4dp" android:background="@drawable/boton" android:scaleType="center" android:src="@drawable/ic_actualizar" android:contentDescription="@string/buscar_actualizacion"/>
     <ImageButton android:layout_width="64dp" android:layout_height="match_parent" android:layout_marginLeft="4dp" android:layout_marginRight="4dp" android:background="@drawable/boton" android:scaleType="center" android:id="@+id/encender" android:src="@drawable/ic_encender" android:contentDescription="@string/encender"/>
   </LinearLayout>
   <cl.itatagroup.control.Cuadrado android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="5" android:layout_marginTop="12dp" android:layout_marginBottom="4dp">

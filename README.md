@@ -9,12 +9,15 @@ Control remoto para teles y sticks con Android TV o Google TV, desde un teléfon
 - Abre YouTube, Netflix y Prime Video.
 
 No necesita instalar nada en la tele ni activar la depuración: habla con el servicio de control remoto que Android TV
-ya trae (el mismo que usa la app de Google). Sin cuentas, sin telemetría y sin servidores: solo la red local.
+ya trae (el mismo que usa la app de Google). Sin cuentas, sin telemetría y sin servidores propios: funciona en la red
+local, y sale a internet solo al pulsar «Buscar actualización» (`docs/actualizaciones.md`).
 
 ## Uso
 
-1. Instalar el APK en el teléfono (Android 8 o posterior).
+1. Bajar el APK del [último release](https://github.com/itatagroup/control-tv/releases/latest) e instalarlo en el teléfono
+   (Android 8 o posterior). Cómo comprobar que es el oficial: `docs/verificar.md`.
 2. Elegir la tele y escribir el código de seis caracteres que aparece en su pantalla. Es una sola vez por teléfono.
+3. Las versiones siguientes se instalan con el botón «Buscar actualización», junto al de encendido.
 
 ## Compilar
 
@@ -28,4 +31,4 @@ keytool -genkeypair -keystore keystore/control.jks -alias k -keyalg RSA -keysize
 `node tools/probar.mjs` corre las pruebas del protocolo sin tele, y `node tools/probar.mjs consola <ip> <carpeta>`
 maneja una tele real desde el PC. Cómo funciona el protocolo: `docs/protocolo.md`.
 
-Licencia GPL-3.0.
+Para aportar: `CONTRIBUTING.md`. Vulnerabilidades: `SECURITY.md`. Licencia GPL-3.0.

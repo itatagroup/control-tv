@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import cl.itatagroup.actualizacion.Actualizador;
 import cl.itatagroup.control.protocolo.Conexion;
 import cl.itatagroup.control.protocolo.Emparejador;
 import cl.itatagroup.control.protocolo.Identidad;
@@ -33,6 +34,7 @@ import cl.itatagroup.control.protocolo.Identidad;
 /** La única pantalla: el control. Los botones dicen qué mandan en su {@code android:tag} del layout. */
 public final class Principal extends Activity {
     private static final int REPETIR_TRAS_MS = 400, REPETIR_CADA_MS = 110, LARGA_TRAS_MS = 500, REINTENTAR_MS = 2000;
+    private static final String MANIFIESTO = "https://github.com/itatagroup/control-tv/releases/latest/download/version.json";
 
     private final Handler interfaz = new Handler(Looper.getMainLooper());
     private final Runnable reconectar = this::conectar;
@@ -40,7 +42,10 @@ public final class Principal extends Activity {
     private Buscador buscador;
     private Conexion conexion;
     private Emparejador emparejador;
+    private Actualizador actualizador;
     private AlertDialog dialogo;
+    /** El aviso de una búsqueda o descarga de versión en curso; cerrarlo la cancela. */
+    private AlertDialog esperaVersion;
     private Runnable alEncontrar;
     private TextView nombre, estado;
     /** Cambia al empezar o cancelar un emparejamiento: lo que llegue de uno anterior se descarta. */
@@ -58,6 +63,8 @@ public final class Principal extends Activity {
         findViewById(R.id.tele).setOnClickListener(v -> elegirTele());
         findViewById(R.id.enviar).setOnClickListener(v -> enviarTexto());
         findViewById(R.id.encender).setOnClickListener(v -> encenderOApagar());
+        actualizador = new Actualizador(this, "itatagroup/control-tv", "control-android", "ControlTV");
+        findViewById(R.id.actualizar).setOnClickListener(v -> buscarActualizacion());
         findViewById(R.id.buscar).setOnClickListener(v -> buscarEnYoutube());
         ((EditText) findViewById(R.id.texto)).setOnEditorActionListener((v, a, e) -> {
             enviarTexto();
@@ -77,6 +84,7 @@ public final class Principal extends Activity {
         visible = false;
         buscador.parar();
         desconectar();
+        if (esperaVersion != null) esperaVersion.dismiss();
         super.onStop();
     }
 
@@ -430,6 +438,72 @@ public final class Principal extends Activity {
                 // Se estaba cerrando de todas formas.
             }
         }).start();
+    }
+
+    // --- actualizar la app ---
+
+    private void buscarActualizacion() {
+        esperarVersion(getString(R.string.buscando_actualizacion));
+        actualizador.comprobar(MANIFIESTO, new Actualizador.AlComprobar() {
+            @Override public void hayVersion(Actualizador.Oferta nueva) {
+                ofrecerVersion(nueva);
+            }
+
+            @Override public void alDia() {
+                avisar(getString(R.string.al_dia, actualizador.versionNombre()));
+            }
+
+            @Override public void fallo() {
+                avisar(getString(R.string.no_se_pudo_comprobar));
+            }
+        });
+    }
+
+    private void ofrecerVersion(Actualizador.Oferta nueva) {
+        mostrar(new AlertDialog.Builder(this).setTitle(getString(R.string.hay_version, nueva.version)).setMessage(nueva.notas)
+                .setNegativeButton(R.string.ahora_no, null).setPositiveButton(R.string.actualizar, null));
+        // El aviso sigue abierto mientras se da el permiso en los ajustes: al volver se pulsa otra vez.
+        dialogo.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            if (actualizador.puedeInstalar()) {
+                descargarVersion(nueva);
+                return;
+            }
+            boolean abierto = Actualizador.abrirPermisoDeInstalacion(this);
+            Toast.makeText(this, abierto ? R.string.falta_permiso : R.string.sin_ajuste_permiso, Toast.LENGTH_LONG).show();
+        });
+    }
+
+    private void descargarVersion(Actualizador.Oferta nueva) {
+        esperarVersion(getString(R.string.descargando, nueva.version, 0));
+        AlertDialog este = esperaVersion;
+        actualizador.descargarEInstalar(nueva, new Actualizador.AlDescargar() {
+            @Override public void avance(int porcentaje) {
+                este.setMessage(getString(R.string.descargando, nueva.version, porcentaje));
+            }
+
+            @Override public void instalando() {
+                este.dismiss(); // sigue Android, con su propia confirmación
+            }
+
+            @Override public void fallo() {
+                avisar(getString(R.string.descarga_fallida));
+            }
+        });
+    }
+
+    private void esperarVersion(String mensaje) {
+        mostrar(new AlertDialog.Builder(this).setMessage(mensaje).setNegativeButton(R.string.cancelar, null));
+        AlertDialog este = esperaVersion = dialogo;
+        este.setCanceledOnTouchOutside(false);
+        este.setOnDismissListener(d -> {
+            if (esperaVersion != este) return;
+            esperaVersion = null;
+            actualizador.cancelar();
+        });
+    }
+
+    private void avisar(String mensaje) {
+        mostrar(new AlertDialog.Builder(this).setMessage(mensaje).setPositiveButton(R.string.seguir, null));
     }
 
     // --- diálogos ---
