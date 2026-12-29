@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:fitsSystemWindows="true" android:background="@color/fondo">
+ <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="12dp">
+  <LinearLayout android:layout_width="match_parent" android:layout_height="56dp">
+    <LinearLayout android:id="@+id/tele" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginLeft="4dp" android:layout_marginRight="4dp" android:paddingLeft="14dp" android:paddingRight="14dp" android:orientation="vertical" android:gravity="center_vertical" android:background="@drawable/boton">
+      <TextView android:id="@+id/nombre" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:ellipsize="end" android:textColor="@color/texto" android:textSize="16sp" android:textStyle="bold"/>
+      <TextView android:id="@+id/estado" android:layout_width="match_parent" android:layout_height="wrap_content" android:singleLine="true" android:ellipsize="end" android:textColor="@color/texto_suave" android:textSize="13sp" android:accessibilityLiveRegion="polite"/>
+    </LinearLayout>
+    <ImageButton android:layout_width="64dp" android:layout_height="match_parent" android:layout_marginLeft="4dp" android:layout_marginRight="4dp" android:background="@drawable/boton" android:scaleType="center" android:tag="tecla:26" android:src="@drawable/ic_encender" android:contentDescription="@string/encender"/>
+  </LinearLayout>
+  <cl.itatagroup.control.Cuadrado android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="5" android:layout_marginTop="12dp" android:layout_marginBottom="4dp">
+   <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:background="@drawable/fondo_cruceta" android:clipToOutline="true">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:baselineAligned="false">
+      <View android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"/>
+    <ImageButton style="@style/Cruceta" android:tag="tecla:19" android:src="@drawable/ic_arriba" android:contentDescription="@string/arriba"/>
+      <View android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"/>
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:baselineAligned="false">
+    <ImageButton style="@style/Cruceta" android:tag="tecla:21" android:src="@drawable/ic_izquierda" android:contentDescription="@string/izquierda"/>
+      <Button android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:tag="tecla:23" android:background="@drawable/boton_ok" android:stateListAnimator="@null" android:text="@string/ok" android:textColor="@color/sobre_acento" android:textSize="22sp" android:textStyle="bold"/>
+    <ImageButton style="@style/Cruceta" android:tag="tecla:22" android:src="@drawable/ic_derecha" android:contentDescription="@string/derecha"/>
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:baselineAligned="false">
+      <View android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"/>
+    <ImageButton style="@style/Cruceta" android:tag="tecla:20" android:src="@drawable/ic_abajo" android:contentDescription="@string/abajo"/>
+      <View android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"/>
+    </LinearLayout>
+   </LinearLayout>
+  </cl.itatagroup.control.Cuadrado>
+  <LinearLayout style="@style/Fila">
+    <ImageButton style="@style/Boton" android:tag="tecla:4" android:src="@drawable/ic_atras" android:contentDescription="@string/atras"/>
+    <ImageButton style="@style/Boton" android:tag="tecla:3" android:src="@drawable/ic_inicio" android:contentDescription="@string/inicio"/>
+    <ImageButton style="@style/Boton" android:tag="tecla:82" android:src="@drawable/ic_menu" android:contentDescription="@string/menu"/>
+  </LinearLayout>
+  <LinearLayout style="@style/Fila">
+    <ImageButton style="@style/Boton" android:tag="tecla:25" android:src="@drawable/ic_menos" android:contentDescription="@string/bajar"/>
+    <ImageButton style="@style/Boton" android:tag="tecla:164" android:src="@drawable/ic_silencio" android:contentDescription="@string/silencio"/>
+    <ImageButton style="@style/Boton" android:tag="tecla:24" android:src="@drawable/ic_mas" android:contentDescription="@string/subir"/>
+  </LinearLayout>
+  <LinearLayout style="@style/Fila">
+    <ImageButton style="@style/Boton" android:tag="tecla:89" android:src="@drawable/ic_retroceder" android:contentDescription="@string/retroceder"/>
+    <ImageButton style="@style/Boton" android:tag="tecla:85" android:src="@drawable/ic_pausa" android:contentDescription="@string/pausa"/>
+    <ImageButton style="@style/Boton" android:tag="tecla:90" android:src="@drawable/ic_avanzar" android:contentDescription="@string/avanzar"/>
+  </LinearLayout>
+  <LinearLayout style="@style/Fila">
+    <Button style="@style/App" android:tag="app:https://www.youtube.com" android:text="YouTube"/>
+    <Button style="@style/App" android:tag="app:https://www.netflix.com/title" android:text="Netflix"/>
+    <Button style="@style/App" android:tag="app:https://app.primevideo.com" android:text="Prime"/>
+  </LinearLayout>
+  <LinearLayout android:layout_width="match_parent" android:layout_height="52dp" android:layout_marginTop="8dp">
+    <EditText android:id="@+id/texto" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginLeft="4dp" android:layout_marginRight="4dp" android:paddingLeft="14dp" android:paddingRight="14dp" android:background="@drawable/boton" android:hint="@string/escribir" android:textColorHint="@color/texto_suave" android:textColor="@color/texto" android:textSize="16sp" android:inputType="textNoSuggestions" android:imeOptions="actionSend|flagNoExtractUi"/>
+    <Button android:id="@+id/enviar" android:padding="0dp" android:layout_width="72dp" android:layout_height="match_parent" android:layout_marginLeft="4dp" android:layout_marginRight="4dp" android:background="@drawable/boton" android:stateListAnimator="@null" android:text="@string/enviar" android:textAllCaps="false" android:textColor="@color/acento"/>
+    <ImageButton android:id="@+id/buscar" android:layout_width="52dp" android:layout_height="match_parent" android:layout_marginLeft="4dp" android:layout_marginRight="4dp" android:background="@drawable/boton" android:scaleType="center" android:src="@drawable/ic_buscar" android:contentDescription="@string/buscar_youtube"/>
+    <ImageButton android:layout_width="52dp" android:layout_height="match_parent" android:layout_marginLeft="4dp" android:layout_marginRight="4dp" android:background="@drawable/boton" android:scaleType="center" android:tag="tecla:67" android:src="@drawable/ic_borrar" android:contentDescription="@string/borrar"/>
+  </LinearLayout>
+ </LinearLayout>
+</LinearLayout>

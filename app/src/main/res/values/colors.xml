@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- Paleta grafito oliva (tema oscuro), la misma de las otras apps de la tele. -->
+  <color name="fondo">#1D2019</color>
+  <color name="tarjeta">#2A2E24</color>
+  <color name="pulsado">#66B5D67A</color>
+  <color name="acento">#B5D67A</color>
+  <color name="sobre_acento">#1D2019</color>
+  <color name="texto">#F2F4EC</color>
+  <color name="texto_suave">#A9B09B</color>
+</resources>

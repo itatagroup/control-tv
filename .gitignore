@@ -1,0 +1,6 @@
+out/
+keystore/
+*.apk
+*.jks
+*.idsig
+dist/

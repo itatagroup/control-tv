@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app_name">Control TV</string>
+  <string name="elegir_tele">Elegir tele</string>
+  <string name="encender">Encender o apagar</string>
+  <string name="atras">Atrás</string>
+  <string name="inicio">Inicio</string>
+  <string name="menu">Menú</string>
+  <string name="arriba">Arriba</string>
+  <string name="abajo">Abajo</string>
+  <string name="izquierda">Izquierda</string>
+  <string name="derecha">Derecha</string>
+  <string name="ok">OK</string>
+  <string name="bajar">Bajar volumen</string>
+  <string name="subir">Subir volumen</string>
+  <string name="silencio">Silencio</string>
+  <string name="retroceder">Retroceder</string>
+  <string name="pausa">Reproducir o pausar</string>
+  <string name="avanzar">Adelantar</string>
+  <string name="borrar">Borrar</string>
+  <string name="escribir">Escribir en la tele</string>
+  <string name="enviar">Enviar</string>
+  <string name="sin_tele">Toque aquí para elegir la tele</string>
+  <string name="conectando">Conectando…</string>
+  <string name="conectada">Conectada</string>
+  <string name="apagada">Conectada · pantalla en reposo</string>
+  <string name="volumen">Conectada · volumen %1$d de %2$d</string>
+  <string name="sin_conexion">Sin conexión. Reintentando…</string>
+  <string name="sin_permiso">La tele no reconoce este teléfono</string>
+  <string name="buscando">Buscando teles en su Wi-Fi…</string>
+  <string name="otra_ip">Escribir la dirección IP</string>
+  <string name="direccion">Dirección IP de la tele</string>
+  <string name="ip_mala">Esa dirección IP no es válida</string>
+  <string name="olvidar">Olvidar esta tele</string>
+  <string name="cancelar">Cancelar</string>
+  <string name="seguir">Seguir</string>
+  <string name="emparejar">Emparejar</string>
+  <string name="emparejar_detalle">Hay que emparejar de nuevo: la tele mostrará un código de seis caracteres.</string>
+  <string name="pidiendo">Pidiendo el código a la tele…</string>
+  <string name="codigo_titulo">Código que muestra la tele</string>
+  <string name="codigo_malo">El código no coincide. Revise la pantalla de la tele.</string>
+  <string name="emparejar_fallo">No se pudo emparejar: %1$s</string>
+  <string name="sin_conectar">Aún no hay conexión con la tele</string>
+  <string name="buscar_youtube">Buscar en YouTube</string>
+  <string name="escriba_antes">Escriba primero qué quiere buscar</string>
+</resources>
