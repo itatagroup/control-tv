@@ -54,6 +54,8 @@ public final class Principal extends Activity {
     private boolean visible, conectada, encendida, emparejando;
     /** Veces seguidas que la tele colgó sin decir nada. */
     private int rechazos;
+    /** La última IP que se intentó: la descubierta puede no ser todavía la guardada. */
+    private String ipEnUso;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -114,7 +116,7 @@ public final class Principal extends Activity {
         estado.setText(t == null ? R.string.sin_tele : R.string.conectando);
         if (t == null || !visible) return;
         String vista = buscador.encontradas.get(t.nombre);
-        final String ip = vista == null ? t.ip : vista;
+        final String ip = ipEnUso = vista == null ? t.ip : vista;
         final Identidad identidad;
         try {
             identidad = teles.identidad(); // ya existe: se creó al emparejar
@@ -164,7 +166,7 @@ public final class Principal extends Activity {
                     if (sinPermiso) {
                         rechazos = 0;
                         // Con otro cuadro abierto no se lo pisa: queda el texto, y al tocar la tele se vuelve a intentar.
-                        if (dialogo == null || !dialogo.isShowing()) ofrecerEmparejar(t);
+                        if (dialogo == null || !dialogo.isShowing()) ofrecerEmparejar(new Teles.Tele(t.nombre, ip, t.huella));
                     } else interfaz.postDelayed(reconectar, REINTENTAR_MS);
                 });
             }
@@ -176,7 +178,7 @@ public final class Principal extends Activity {
     private void cambiaronEncontradas() {
         Teles.Tele t = teles.actual();
         String ip = t == null ? null : buscador.encontradas.get(t.nombre);
-        if (ip != null && !ip.equals(t.ip) && !conectada) {
+        if (ip != null && !ip.equals(ipEnUso) && !conectada) {
             conectar(); // toma la IP nueva
         }
         if (alEncontrar != null) alEncontrar.run();
@@ -308,6 +310,7 @@ public final class Principal extends Activity {
                     if (t.huella == null) {
                         emparejar(t);
                     } else {
+                        rechazos = 0;
                         teles.usar(t);
                         conectar();
                     }
@@ -316,6 +319,7 @@ public final class Principal extends Activity {
         Teles.Tele actual = teles.actual();
         if (actual != null) {
             b.setNeutralButton(R.string.olvidar, (d, i) -> {
+                rechazos = 0;
                 teles.olvidar(actual);
                 conectar();
             });
@@ -407,7 +411,8 @@ public final class Principal extends Activity {
                         if (emparejador != e) return;
                         cancelarEmparejamiento();
                         dialogo.dismiss();
-                        teles.agregar(new Teles.Tele(t.nombre, t.ip, huella));
+                        rechazos = 0;
+                        teles.agregar(new Teles.Tele(t.nombre, t.ip, huella), t.huella);
                         conectar();
                     });
                 } catch (Emparejador.CodigoIncorrecto x) {

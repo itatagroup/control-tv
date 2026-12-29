@@ -80,7 +80,7 @@ $Notas
 ## Instalar o actualizar
 
 - La primera vez: abra ``$nombreApk`` en el teléfono (Android 8 o posterior) y permita instalar apps desconocidas.
-- Desde la 0.2.0: el botón «Buscar actualización», arriba, junto al de encendido. Android pide confirmar.
+- Desde la 0.2.0, el botón «Buscar actualización», arriba, junto al de encendido. Android pide confirmar.
 
 ## Verificar
 
