@@ -480,14 +480,16 @@ public final class Principal extends Activity {
     private void ofrecerVersion(Actualizador.Oferta nueva) {
         mostrar(new AlertDialog.Builder(this).setTitle(getString(R.string.hay_version, nueva.version)).setMessage(nueva.notas)
                 .setNegativeButton(R.string.ahora_no, null).setPositiveButton(R.string.actualizar, null));
+        AlertDialog este = dialogo;
         // El aviso sigue abierto mientras se da el permiso en los ajustes: al volver se pulsa otra vez.
-        dialogo.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+        este.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             if (actualizador.puedeInstalar()) {
                 descargarVersion(nueva);
                 return;
             }
             boolean abierto = Actualizador.abrirPermisoDeInstalacion(this);
-            Toast.makeText(this, abierto ? R.string.falta_permiso : R.string.sin_ajuste_permiso, Toast.LENGTH_LONG).show();
+            este.setMessage(getString(abierto ? R.string.falta_permiso : R.string.sin_ajuste_permiso));
+            if (abierto) Toast.makeText(this, R.string.active_permiso, Toast.LENGTH_LONG).show();
         });
     }
 
