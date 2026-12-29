@@ -15,5 +15,8 @@ Todo va por TLS con certificado de cliente; cada mensaje es protobuf precedido d
 
 - Un enlace que la tele no sabe abrir **corta la conexión** (`market://` en el Mi TV Stick). Por eso solo hay
   botones para enlaces probados; una app sin enlaces propios se abre desde el inicio de la tele.
+- El Mi TV Stick **corta el Wi-Fi al apagarse** (visto el 29/12/2026): los tres puertos se cierran y no responde a
+  Wake-on-LAN. Solo vuelve desenchufándolo. Por eso apagar pide confirmación.
+  Lo mismo pasa si se duerme solo: ese equipo trae `secure sleep_timeout` en 1800000 (30 minutos).
 - YouTube usa su teclado en pantalla y no recibe texto: se le abre la búsqueda por enlace.
 - Con TLS 1.3 el rechazo de un teléfono no emparejado llega en la primera lectura, no al conectar.

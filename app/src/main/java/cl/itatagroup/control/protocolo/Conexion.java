@@ -2,6 +2,8 @@ package cl.itatagroup.control.protocolo;
 
 import java.io.IOException;
 import java.security.GeneralSecurityException;
+import java.security.cert.CertificateException;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
@@ -64,14 +66,27 @@ public final class Conexion {
             detalle = "";
         } catch (SSLException e) {
             // Con TLS 1.3 el rechazo del certificado llega recién en la primera lectura, no al conectar.
-            sinPermiso = !lista;
+            sinPermiso = !lista && esPorCertificado(e);
             detalle = String.valueOf(e.getMessage());
         } catch (IOException | GeneralSecurityException e) {
             detalle = String.valueOf(e.getMessage());
         }
         boolean avisar = !cerrada;
         cerrar();
+        cerrarSocket(); // si cerraron mientras conectaba, el de cerrar() no alcanzó a ver el socket
         if (avisar) oyente.caida(sinPermiso, detalle);
+    }
+
+    /** Distingue «no te conozco» de un corte cualquiera durante el saludo TLS, que solo merece reintentar. */
+    static boolean esPorCertificado(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof CertificateException) return true;
+            String m = String.valueOf(t.getMessage()).toLowerCase(Locale.ROOT);
+            if (m.contains("alert") && (m.contains("certificate") || m.contains("unknown_ca") || m.contains("access_denied"))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void atender(byte[] mensaje) throws IOException {

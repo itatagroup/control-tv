@@ -43,4 +43,8 @@
   <string name="sin_conectar">Aún no hay conexión con la tele</string>
   <string name="buscar_youtube">Buscar en YouTube</string>
   <string name="escriba_antes">Escriba primero qué quiere buscar</string>
+  <string name="apagar">Apagar</string>
+  <string name="apagar_titulo">¿Apagar la tele?</string>
+  <string name="apagar_detalle">Algunos equipos, como el Mi TV Stick, cortan el Wi-Fi al apagarse. En ese caso este teléfono no podrá encenderlo: habrá que desenchufarlo y volver a enchufarlo.</string>
+  <string name="emparejando">Emparejando otra tele…</string>
 </resources>

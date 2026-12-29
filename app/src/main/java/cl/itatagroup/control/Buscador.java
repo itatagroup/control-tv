@@ -3,12 +3,16 @@ package cl.itatagroup.control;
 import android.content.Context;
 import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 
 import java.net.Inet4Address;
+import java.net.InetAddress;
 import java.util.ArrayDeque;
+import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /** Encuentra las teles que se anuncian en la red local (mDNS). Avisa en el hilo de la interfaz. */
@@ -79,10 +83,18 @@ final class Buscador {
         });
     }
 
+    private static String ipv4(NsdServiceInfo s) {
+        List<InetAddress> direcciones = Build.VERSION.SDK_INT >= 34
+                ? s.getHostAddresses() : Collections.singletonList(s.getHost());
+        for (InetAddress d : direcciones) if (d instanceof Inet4Address) return d.getHostAddress();
+        return null;
+    }
+
     private void terminar(NsdServiceInfo s) {
         resolviendo = false;
-        if (busqueda != null && s != null && s.getHost() instanceof Inet4Address) {
-            encontradas.put(s.getServiceName(), s.getHost().getHostAddress());
+        String ip = s == null ? null : ipv4(s);
+        if (busqueda != null && ip != null) {
+            encontradas.put(s.getServiceName(), ip);
             alCambiar.run();
         }
         resolver();

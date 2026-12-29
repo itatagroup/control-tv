@@ -39,6 +39,9 @@ public final class Pruebas {
             Emparejador.secreto(k1, k2, "12G");
             ok(false, "código mal escrito");
         } catch (Emparejador.CodigoIncorrecto e) { /* esperado */ }
+        ok(Conexion.esPorCertificado(new IOException("x", new java.security.cert.CertificateException("otra tele"))), "huella distinta");
+        ok(Conexion.esPorCertificado(new IOException("SSLV3_ALERT_CERTIFICATE_UNKNOWN")), "la tele rechaza el certificado");
+        ok(!Conexion.esPorCertificado(new IOException("Connection reset by peer")), "un corte no es falta de permiso");
         System.out.println("Pruebas del protocolo: todas bien");
     }
 

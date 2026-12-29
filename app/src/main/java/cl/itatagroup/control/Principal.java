@@ -43,7 +43,9 @@ public final class Principal extends Activity {
     private AlertDialog dialogo;
     private Runnable alEncontrar;
     private TextView nombre, estado;
-    private boolean visible, conectada;
+    /** Cambia al empezar o cancelar un emparejamiento: lo que llegue de uno anterior se descarta. */
+    private int intento;
+    private boolean visible, conectada, encendida;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -55,6 +57,7 @@ public final class Principal extends Activity {
         prepararBotones((ViewGroup) findViewById(android.R.id.content));
         findViewById(R.id.tele).setOnClickListener(v -> elegirTele());
         findViewById(R.id.enviar).setOnClickListener(v -> enviarTexto());
+        findViewById(R.id.encender).setOnClickListener(v -> encenderOApagar());
         findViewById(R.id.buscar).setOnClickListener(v -> buscarEnYoutube());
         ((EditText) findViewById(R.id.texto)).setOnEditorActionListener((v, a, e) -> {
             enviarTexto();
@@ -66,8 +69,8 @@ public final class Principal extends Activity {
         super.onStart();
         visible = true;
         buscador.empezar();
-        conectar();
-        if (teles.actual() == null && emparejador == null) elegirTele();
+        if (emparejador == null) conectar();
+        if (teles.actual() == null && (dialogo == null || !dialogo.isShowing())) elegirTele();
     }
 
     @Override protected void onStop() {
@@ -98,6 +101,11 @@ public final class Principal extends Activity {
         nombre.setText(t == null ? getString(R.string.app_name) : t.nombre);
         estado.setText(t == null ? R.string.sin_tele : R.string.conectando);
         if (t == null || !visible) return;
+        String ip = buscador.encontradas.get(t.nombre);
+        if (ip != null && !ip.equals(t.ip)) {
+            t.ip = ip;
+            teles.guardar();
+        }
         final Identidad identidad;
         try {
             identidad = teles.identidad(); // ya existe: se creó al emparejar
@@ -121,7 +129,10 @@ public final class Principal extends Activity {
             }
 
             @Override public void encendida(boolean si) {
-                enInterfaz(() -> estado.setText(si ? R.string.conectada : R.string.apagada));
+                enInterfaz(() -> {
+                    encendida = si;
+                    estado.setText(si ? R.string.conectada : R.string.apagada);
+                });
             }
 
             @Override public void volumen(int nivel, int maximo, boolean silencio) {
@@ -147,9 +158,7 @@ public final class Principal extends Activity {
         Teles.Tele t = teles.actual();
         String ip = t == null ? null : buscador.encontradas.get(t.nombre);
         if (ip != null && !ip.equals(t.ip) && !conectada) {
-            t.ip = ip;
-            teles.guardar();
-            conectar();
+            conectar(); // toma la IP nueva
         }
         if (alEncontrar != null) alEncontrar.run();
     }
@@ -206,7 +215,8 @@ public final class Principal extends Activity {
                         if (larga != null) {
                             larga.tecla(codigo, Conexion.FIN_LARGA);
                             larga = null;
-                        } else if (!repite && e.getActionMasked() == MotionEvent.ACTION_UP) {
+                        } else if (!repite && e.getActionMasked() == MotionEvent.ACTION_UP
+                                && e.getX() >= 0 && e.getY() >= 0 && e.getX() < v.getWidth() && e.getY() < v.getHeight()) {
                             corta(codigo);
                         }
                         return true;
@@ -224,6 +234,18 @@ public final class Principal extends Activity {
     private boolean hayConexion() {
         if (!conectada) Toast.makeText(this, R.string.sin_conectar, Toast.LENGTH_SHORT).show();
         return conectada;
+    }
+
+    /** Apagar se confirma: hay equipos que cortan el Wi-Fi al dormirse y después no hay cómo despertarlos. */
+    private void encenderOApagar() {
+        if (!hayConexion()) return;
+        if (!encendida) {
+            corta(KeyEvent.KEYCODE_POWER);
+            return;
+        }
+        mostrar(new AlertDialog.Builder(this).setTitle(R.string.apagar_titulo).setMessage(R.string.apagar_detalle)
+                .setNegativeButton(R.string.cancelar, null)
+                .setPositiveButton(R.string.apagar, (d, i) -> corta(KeyEvent.KEYCODE_POWER)));
     }
 
     private void enviarTexto() {
@@ -323,22 +345,25 @@ public final class Principal extends Activity {
 
     private void emparejar(Teles.Tele t) {
         cancelarEmparejamiento();
+        desconectar();
+        estado.setText(R.string.emparejando);
+        final int este = ++intento;
         mostrar(new AlertDialog.Builder(this).setTitle(t.nombre).setMessage(R.string.pidiendo)
-                .setNegativeButton(R.string.cancelar, (d, i) -> cancelarEmparejamiento()).setCancelable(false));
-        Emparejador[] este = new Emparejador[1];
+                .setNegativeButton(R.string.cancelar, (d, i) -> dejarDeEmparejar()).setCancelable(false));
         new Thread(() -> {
             try {
-                Identidad identidad = teles.identidad();
-                este[0] = new Emparejador(identidad);
-                Emparejador e = este[0];
-                interfaz.post(() -> emparejador = e);
+                Emparejador e = new Emparejador(teles.identidad()); // la primera vez crea la clave, y tarda
+                interfaz.post(() -> {
+                    if (intento == este) emparejador = e;
+                    else cerrar(e);
+                });
                 e.pedirCodigo(t.ip, Build.MODEL);
                 interfaz.post(() -> {
-                    if (emparejador == e) pedirCodigo(t, e);
+                    if (intento == este) pedirCodigo(t, e);
                 });
             } catch (IOException | GeneralSecurityException e) {
                 interfaz.post(() -> {
-                    if (emparejador == este[0]) fallo(e);
+                    if (intento == este) fallo(e);
                 });
             }
         }, "control-emparejar").start();
@@ -348,7 +373,7 @@ public final class Principal extends Activity {
         EditText campo = campo(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
                 | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, 6);
         mostrar(new AlertDialog.Builder(this).setTitle(R.string.codigo_titulo).setView(conMargen(campo))
-                .setNegativeButton(R.string.cancelar, (d, i) -> cancelarEmparejamiento())
+                .setNegativeButton(R.string.cancelar, (d, i) -> dejarDeEmparejar())
                 .setPositiveButton(R.string.emparejar, null).setCancelable(false));
         View boton = dialogo.getButton(AlertDialog.BUTTON_POSITIVE);
         campo.setOnEditorActionListener((v, a, x) -> boton.isEnabled() && boton.performClick());
@@ -380,15 +405,24 @@ public final class Principal extends Activity {
     }
 
     private void fallo(Exception e) {
-        cancelarEmparejamiento();
+        dejarDeEmparejar();
         mostrar(new AlertDialog.Builder(this).setMessage(getString(R.string.emparejar_fallo, e.getMessage()))
                 .setPositiveButton(R.string.seguir, null));
     }
 
+    /** Cancela y vuelve a la tele que se estaba usando. */
+    private void dejarDeEmparejar() {
+        cancelarEmparejamiento();
+        conectar();
+    }
+
     private void cancelarEmparejamiento() {
-        Emparejador e = emparejador;
+        intento++;
+        if (emparejador != null) cerrar(emparejador);
         emparejador = null;
-        if (e == null) return;
+    }
+
+    private static void cerrar(Emparejador e) {
         new Thread(() -> {
             try {
                 e.close();
