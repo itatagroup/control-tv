@@ -33,7 +33,8 @@ import cl.itatagroup.control.protocolo.Identidad;
 
 /** La única pantalla: el control. Los botones dicen qué mandan en su {@code android:tag} del layout. */
 public final class Principal extends Activity {
-    private static final int REPETIR_TRAS_MS = 400, REPETIR_CADA_MS = 110, LARGA_TRAS_MS = 500, REINTENTAR_MS = 2000;
+    private static final int REPETIR_TRAS_MS = 400, REPETIR_CADA_MS = 110, LARGA_TRAS_MS = 500, REINTENTAR_MS = 2000,
+            RECHAZOS = 3;
     private static final String MANIFIESTO = "https://github.com/itatagroup/control-tv/releases/latest/download/version.json";
 
     private final Handler interfaz = new Handler(Looper.getMainLooper());
@@ -50,7 +51,9 @@ public final class Principal extends Activity {
     private TextView nombre, estado;
     /** Cambia al empezar o cancelar un emparejamiento: lo que llegue de uno anterior se descarta. */
     private int intento;
-    private boolean visible, conectada, encendida;
+    private boolean visible, conectada, encendida, emparejando;
+    /** Veces seguidas que la tele colgó sin decir nada. */
+    private int rechazos;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -76,7 +79,7 @@ public final class Principal extends Activity {
         super.onStart();
         visible = true;
         buscador.empezar();
-        if (emparejador == null) conectar();
+        conectar();
         if (teles.actual() == null && (dialogo == null || !dialogo.isShowing())) elegirTele();
     }
 
@@ -104,16 +107,14 @@ public final class Principal extends Activity {
     }
 
     private void conectar() {
+        if (emparejando) return;
         desconectar();
         Teles.Tele t = teles.actual();
         nombre.setText(t == null ? getString(R.string.app_name) : t.nombre);
         estado.setText(t == null ? R.string.sin_tele : R.string.conectando);
         if (t == null || !visible) return;
-        String ip = buscador.encontradas.get(t.nombre);
-        if (ip != null && !ip.equals(t.ip)) {
-            t.ip = ip;
-            teles.guardar();
-        }
+        String vista = buscador.encontradas.get(t.nombre);
+        final String ip = vista == null ? t.ip : vista;
         final Identidad identidad;
         try {
             identidad = teles.identidad(); // ya existe: se creó al emparejar
@@ -122,7 +123,7 @@ public final class Principal extends Activity {
             return;
         }
         Conexion[] esta = new Conexion[1];
-        esta[0] = conexion = new Conexion(identidad, t.ip, t.huella, new Conexion.Oyente() {
+        esta[0] = conexion = new Conexion(identidad, ip, t.huella, new Conexion.Oyente() {
             private void enInterfaz(Runnable r) {
                 interfaz.post(() -> {
                     if (conexion == esta[0]) r.run();
@@ -132,6 +133,11 @@ public final class Principal extends Activity {
             @Override public void lista() {
                 enInterfaz(() -> {
                     conectada = true;
+                    rechazos = 0;
+                    if (!ip.equals(t.ip)) { // la huella ya confirmó que es ella
+                        t.ip = ip;
+                        teles.guardar();
+                    }
                     estado.setText(R.string.conectada);
                 });
             }
@@ -149,12 +155,17 @@ public final class Principal extends Activity {
                 });
             }
 
-            @Override public void caida(boolean sinPermiso, String detalle) {
+            @Override public void caida(Conexion.Motivo motivo, String detalle) {
                 enInterfaz(() -> {
                     conectada = false;
+                    rechazos = motivo == Conexion.Motivo.COLGO ? rechazos + 1 : 0;
+                    boolean sinPermiso = motivo == Conexion.Motivo.SIN_PERMISO || rechazos >= RECHAZOS;
                     estado.setText(sinPermiso ? R.string.sin_permiso : R.string.sin_conexion);
-                    if (sinPermiso) ofrecerEmparejar(t);
-                    else interfaz.postDelayed(reconectar, REINTENTAR_MS);
+                    if (sinPermiso) {
+                        rechazos = 0;
+                        // Con otro cuadro abierto no se lo pisa: queda el texto, y al tocar la tele se vuelve a intentar.
+                        if (dialogo == null || !dialogo.isShowing()) ofrecerEmparejar(t);
+                    } else interfaz.postDelayed(reconectar, REINTENTAR_MS);
                 });
             }
         });
@@ -354,6 +365,7 @@ public final class Principal extends Activity {
     private void emparejar(Teles.Tele t) {
         cancelarEmparejamiento();
         desconectar();
+        emparejando = true;
         estado.setText(R.string.emparejando);
         final int este = ++intento;
         mostrar(new AlertDialog.Builder(this).setTitle(t.nombre).setMessage(R.string.pidiendo)
@@ -395,7 +407,7 @@ public final class Principal extends Activity {
                         if (emparejador != e) return;
                         cancelarEmparejamiento();
                         dialogo.dismiss();
-                        teles.usar(new Teles.Tele(t.nombre, t.ip, huella));
+                        teles.agregar(new Teles.Tele(t.nombre, t.ip, huella));
                         conectar();
                     });
                 } catch (Emparejador.CodigoIncorrecto x) {
@@ -425,6 +437,7 @@ public final class Principal extends Activity {
     }
 
     private void cancelarEmparejamiento() {
+        emparejando = false;
         intento++;
         if (emparejador != null) cerrar(emparejador);
         emparejador = null;

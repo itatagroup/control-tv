@@ -32,7 +32,7 @@ public final class Consola {
             @Override public void lista() { System.out.println(java.time.LocalTime.now() + " " + "LISTA"); lista.countDown(); }
             @Override public void encendida(boolean si) { System.out.println(java.time.LocalTime.now() + " " + "ENCENDIDA " + si); }
             @Override public void volumen(int n, int m, boolean s) { System.out.println(java.time.LocalTime.now() + " " + "VOLUMEN " + n + "/" + m + " " + s); }
-            @Override public void caida(boolean p, String d) { System.out.println(java.time.LocalTime.now() + " " + "CAIDA sinPermiso=" + p + " " + d); }
+            @Override public void caida(Conexion.Motivo m, String d) { System.out.println(java.time.LocalTime.now() + " " + "CAIDA " + m + " " + d); }
         });
         c.abrir();
         lista.await(8, java.util.concurrent.TimeUnit.SECONDS);

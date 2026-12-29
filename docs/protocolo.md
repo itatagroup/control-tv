@@ -20,4 +20,6 @@ Todo va por TLS con certificado de cliente; cada mensaje es protobuf precedido d
   Lo mismo pasa si se duerme solo: ese equipo trae `secure sleep_timeout` en 1800000 (30 minutos).
   Se evita con `adb shell settings put secure sleep_timeout -1`; se revierte con el valor anterior.
 - YouTube usa su teclado en pantalla y no recibe texto: se le abre la búsqueda por enlace.
+- El Mi TV Stick no siempre dice que no conoce al teléfono: a veces acepta el saludo TLS y cuelga (`Motivo.COLGO`). Tres
+  seguidas se toman como eso y se ofrece emparejar.
 - Con TLS 1.3 el rechazo de un teléfono no emparejado llega en la primera lectura, no al conectar.

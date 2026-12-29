@@ -50,9 +50,15 @@ final class Teles {
         return lista.isEmpty() ? null : lista.get(0);
     }
 
-    /** La deja como la tele en uso, reemplazando a la que tuviera su huella o su IP (una tele restaurada de fábrica cambia de huella). */
+    /** Una tele recién emparejada. Si fue restaurada de fábrica cambia de huella: reemplaza a la del mismo nombre e IP. */
+    void agregar(Tele t) {
+        lista.removeIf(x -> x.nombre.equals(t.nombre) && x.ip.equals(t.ip));
+        usar(t);
+    }
+
+    /** La deja como la tele en uso. */
     void usar(Tele t) {
-        lista.removeIf(x -> x.huella.equals(t.huella) || x.ip.equals(t.ip));
+        lista.removeIf(x -> x.huella.equals(t.huella));
         lista.add(0, t);
         guardar();
     }

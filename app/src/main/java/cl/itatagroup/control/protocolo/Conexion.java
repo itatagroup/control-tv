@@ -1,6 +1,7 @@
 package cl.itatagroup.control.protocolo;
 
 import java.io.IOException;
+import java.net.SocketTimeoutException;
 import java.security.GeneralSecurityException;
 import java.security.cert.CertificateException;
 import java.util.Locale;
@@ -28,12 +29,20 @@ public final class Conexion {
     private static final int CONFIGURAR = 1, ACTIVAR = 2, LATIDO = 8, LATIDO_OK = 9, TECLA = 10,
             EDICION_TEXTO = 21, ENCENDIDA = 40, VOLUMEN = 50, ABRIR_ENLACE = 90;
 
+    public enum Motivo {
+        /** Se cortó la red o la tele no responde: reintentar. */
+        CORTE,
+        /** Aceptó el saludo TLS y colgó sin decir nada. El Mi TV Stick rechaza así a quien no conoce; repetido, es eso. */
+        COLGO,
+        /** La tele no reconoce a este teléfono, o no es la misma tele: hay que emparejar. */
+        SIN_PERMISO
+    }
+
     public interface Oyente {
         void lista();
         void encendida(boolean si);
         void volumen(int nivel, int maximo, boolean silencio);
-        /** @param sinPermiso la tele no reconoce a este teléfono (o no es la misma tele): hay que emparejar */
-        void caida(boolean sinPermiso, String detalle);
+        void caida(Motivo motivo, String detalle);
     }
 
     private final Identidad identidad;
@@ -58,23 +67,30 @@ public final class Conexion {
     }
 
     private void leer() {
-        boolean sinPermiso = false;
+        Motivo motivo = Motivo.CORTE;
+        boolean saludada = false;
         String detalle;
         try {
             socket = identidad.conectar(host, PUERTO, huella, ESPERA_LATIDO_MS);
-            while (!cerrada) atender(Proto.leerMensaje(socket.getInputStream()));
+            saludada = true;
+            while (!cerrada) {
+                byte[] mensaje = Proto.leerMensaje(socket.getInputStream());
+                saludada = false;
+                atender(mensaje);
+            }
             detalle = "";
-        } catch (SSLException e) {
-            // Con TLS 1.3 el rechazo del certificado llega recién en la primera lectura, no al conectar.
-            sinPermiso = !lista && esPorCertificado(e);
+        } catch (SocketTimeoutException e) {
             detalle = String.valueOf(e.getMessage());
         } catch (IOException | GeneralSecurityException e) {
+            // Con TLS 1.3 el rechazo del certificado llega recién en la primera lectura, no al conectar.
+            if (!lista && e instanceof SSLException && esPorCertificado(e)) motivo = Motivo.SIN_PERMISO;
+            else if (saludada) motivo = Motivo.COLGO;
             detalle = String.valueOf(e.getMessage());
         }
         boolean avisar = !cerrada;
         cerrar();
         cerrarSocket(); // si cerraron mientras conectaba, el de cerrar() no alcanzó a ver el socket
-        if (avisar) oyente.caida(sinPermiso, detalle);
+        if (avisar) oyente.caida(motivo, detalle);
     }
 
     /** Distingue «no te conozco» de un corte cualquiera durante el saludo TLS, que solo merece reintentar. */
