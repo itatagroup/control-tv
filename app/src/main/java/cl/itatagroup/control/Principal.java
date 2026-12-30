@@ -191,8 +191,7 @@ public final class Principal extends Activity {
     private Enlace.Oyente oyenteWifi() {
         return new Enlace.Oyente() {
             @Override public void cambio(Enlace e) {
-                if (e.aparato != equipo) return;
-                prepararBluetooth();
+                if (e.aparato == equipo) prepararBluetooth();
                 mostrarEstado();
             }
 
@@ -218,7 +217,14 @@ public final class Principal extends Activity {
     private void mostrarEstado() {
         Lugares.Lugar l = lugares.actual();
         Enlace e = enlaces.get(equipo);
+        List<Lugares.Aparato> sinWifi = new ArrayList<>(); // en «Juntos» pueden faltar otros, además del que lleva las flechas
+        boolean alguno = false;
+        if (l != null && l.elegido() == null) for (Lugares.Aparato a : l.porWifi()) {
+            alguno |= conectada(a);
+            if (enlaces.containsKey(a) && enlaces.get(a).fallo) sinWifi.add(a);
+        }
         if (l == null) estado.setText(R.string.sin_lugar);
+        else if (!sinWifi.isEmpty() && alguno && !porBluetooth()) estado.setText(getString(R.string.faltan, nombres(sinWifi)));
         else if (equipo == null) estado.setText(getString(R.string.por_infrarrojo, l.principal().nombre));
         else if (e == null) estado.setText(R.string.conectando);
         else if (e.conectada || e.rechazada) estado.setText(e.estado);

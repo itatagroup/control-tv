@@ -25,6 +25,7 @@
   <string name="apagada">Conectada · pantalla en reposo</string>
   <string name="volumen">Conectada · volumen %1$d de %2$d</string>
   <string name="sin_conexion">Sin conexión. Reintentando…</string>
+  <string name="faltan">Sin conexión con %1$s</string>
   <string name="sin_permiso">La tele no reconoce este teléfono</string>
   <string name="buscando">Buscando teles en su Wi-Fi…</string>
   <string name="otra_ip">Escribir la dirección IP</string>

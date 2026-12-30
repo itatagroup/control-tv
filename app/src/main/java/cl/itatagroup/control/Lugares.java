@@ -284,7 +284,7 @@ final class Lugares {
         List<Aparato> r = new ArrayList<>();
         for (int i = 0; cuales != null && i < cuales.length(); i++) {
             Aparato a = en(leidos, cuales.optInt(i, -1));
-            if (a != null) r.add(a);
+            if (a != null && !r.contains(a)) r.add(a);
         }
         return r.isEmpty() ? null : r;
     }

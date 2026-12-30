@@ -21,6 +21,8 @@ final class Enlace {
 
     final Lugares.Aparato aparato;
     boolean conectada, encendida, rechazada;
+    /** El último intento no resultó. Se sigue reintentando, sin volver a decir «Conectando». */
+    boolean fallo;
     /** Lo que se muestra; null si no responde. */
     String estado;
     /** La última IP que se intentó: la descubierta puede no ser todavía la guardada. */
@@ -69,6 +71,7 @@ final class Enlace {
             @Override public void lista() {
                 enInterfaz(() -> {
                     conectada = true;
+                    fallo = false;
                     rechazos = 0;
                     if (!esta.equals(t.ip)) { // la huella ya confirmó que es ella
                         t.ip = esta;
@@ -94,6 +97,7 @@ final class Enlace {
             @Override public void caida(Conexion.Motivo motivo, String detalle) {
                 enInterfaz(() -> {
                     conectada = false;
+                    fallo = true;
                     rechazos = motivo == Conexion.Motivo.COLGO ? rechazos + 1 : 0;
                     rechazada = motivo == Conexion.Motivo.SIN_PERMISO || rechazos >= RECHAZOS;
                     if (!rechazada) interfaz.postDelayed(reabrir, REINTENTAR_MS);
@@ -104,7 +108,7 @@ final class Enlace {
             }
         });
         conexion.abrir();
-        decir(contexto.getString(R.string.conectando));
+        if (!fallo) decir(contexto.getString(R.string.conectando));
     }
 
     private void decir(String texto) {
