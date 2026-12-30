@@ -25,15 +25,20 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -48,12 +53,11 @@ import cl.itatagroup.control.protocolo.Identidad;
 
 /** La única pantalla: el control. Los botones dicen qué mandan en su {@code android:tag} del layout. */
 public final class Principal extends Activity {
-    private static final int REPETIR_TRAS_MS = 400, REPETIR_CADA_MS = 110, LARGA_TRAS_MS = 500, REINTENTAR_MS = 2000,
-            RECHAZOS = 3, ESPERAR_WIFI_MS = 3000, TRAS_LA_TELE_MS = 1500, PEDIDO_PERMISO = 1, PEDIDO_ENCENDER = 2, PEDIDO_EQUIPO = 3;
+    private static final int REPETIR_TRAS_MS = 400, REPETIR_CADA_MS = 110, LARGA_TRAS_MS = 500, ESPERAR_WIFI_MS = 3000, TRAS_LA_TELE_MS = 1500, POR_TELE_MS = 400,
+            PEDIDO_PERMISO = 1, PEDIDO_ENCENDER = 2, PEDIDO_EQUIPO = 3;
     private static final String MANIFIESTO = "https://github.com/itatagroup/control-tv/releases/latest/download/version.json";
 
     private final Handler interfaz = new Handler(Looper.getMainLooper());
-    private final Runnable reconectar = this::conectar;
     private Lugares lugares;
     private Emisor emisor;
     private Asistente asistente;
@@ -69,11 +73,10 @@ public final class Principal extends Activity {
     /** Lo que falta mandarle al equipo después de encender o apagar la tele. */
     private Runnable trasLaTele;
     private Buscador buscador;
-    /** El equipo de la conexión. Sigue abierta al pasar a una tele por infrarrojo del mismo lugar, para volver sin esperar. */
+    /** El Wi-Fi con cada equipo del lugar que haga falta: el que se maneja y los de «Juntos». */
+    private final Map<Lugares.Aparato, Enlace> enlaces = new LinkedHashMap<>();
+    /** El que recibe las flechas, si es por Wi-Fi: su estado es el que se muestra y para él es el Bluetooth. */
     private Lugares.Aparato equipo;
-    private Conexion conexion;
-    /** Cómo va el Wi-Fi con ese equipo; null si no hay. */
-    private String estadoWifi;
     private Emparejador emparejador;
     private Actualizador actualizador;
     private AlertDialog dialogo;
@@ -88,11 +91,7 @@ public final class Principal extends Activity {
     private List<Object> filaMostrada;
     /** Ya corre el plazo que se le da al Wi-Fi antes de pasar a Bluetooth. */
     private boolean esperandoWifi;
-    private boolean visible, conectada, encendida, emparejando;
-    /** Veces seguidas que la tele colgó sin decir nada. */
-    private int rechazos;
-    /** La última IP que se intentó: la descubierta puede no ser todavía la guardada. */
-    private String ipEnUso;
+    private boolean visible, emparejando;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -150,91 +149,59 @@ public final class Principal extends Activity {
     // --- conexión ---
 
     private void desconectar() {
-        if (trasLaTele != null) { // apagó y salió o cambió enseguida: que el equipo no quede encendido
-            interfaz.removeCallbacks(trasLaTele);
-            trasLaTele.run();
-        }
-        interfaz.removeCallbacks(reconectar);
-        conectada = false;
-        if (conexion != null) conexion.cerrar();
-        conexion = null;
+        mandarPendiente();
+        for (Enlace e : enlaces.values()) e.cerrar();
+        enlaces.clear();
     }
 
+    /** Apagó y salió o cambió enseguida: que el equipo no quede encendido. */
+    private void mandarPendiente() {
+        if (trasLaTele == null) return;
+        interfaz.removeCallbacks(trasLaTele);
+        trasLaTele.run();
+    }
+
+    /** Deja abiertas las conexiones que pide el lugar en uso y cierra las demás. Las que ya están no se tocan. */
     private void conectar() {
         if (emparejando) return;
-        desconectar();
-        Lugares.Lugar lugar = lugares.actual();
-        Lugares.Aparato elegido = lugar == null ? null : lugar.wifi();
-        if (elegido != null) equipo = elegido;
-        else if (lugar == null) equipo = null;
-        else if (!lugar.aparatos.contains(equipo)) equipo = lugar.primero(true);
-        estadoWifi = getString(porBluetooth() ? R.string.por_bluetooth : R.string.conectando);
-        mostrarLugar(lugar);
-        if (equipo == null || !visible) {
-            cerrarBluetooth();
-            return;
-        }
-        Lugares.Aparato este = equipo;
-        Lugares.Tele t = este.tele;
-        prepararBluetooth();
-        String vista = buscador.encontradas.get(t.nombre);
-        final String ip = ipEnUso = vista == null ? t.ip : vista;
-        final Identidad identidad;
-        try {
-            identidad = lugares.identidad(); // ya existe: se creó al emparejar
-        } catch (GeneralSecurityException e) {
-            decirWifi(String.valueOf(e.getMessage()));
-            return;
-        }
-        Conexion[] esta = new Conexion[1];
-        esta[0] = conexion = new Conexion(identidad, ip, t.huella, new Conexion.Oyente() {
-            private void enInterfaz(Runnable r) {
-                interfaz.post(() -> {
-                    if (conexion == esta[0]) r.run();
-                });
-            }
-
-            @Override public void lista() {
-                enInterfaz(() -> {
-                    conectada = true;
-                    rechazos = 0;
-                    if (agregandoBt == null) cerrarBluetooth(); // el Wi-Fi hace lo mismo y más
-                    if (!ip.equals(t.ip)) { // la huella ya confirmó que es ella
-                        t.ip = ip;
-                        lugares.guardar();
-                    }
-                    decirWifi(getString(R.string.conectada));
-                });
-            }
-
-            @Override public void encendida(boolean si) {
-                enInterfaz(() -> {
-                    encendida = si;
-                    decirWifi(getString(si ? R.string.conectada : R.string.apagada));
-                });
-            }
-
-            @Override public void volumen(int nivel, int maximo, boolean silencio) {
-                enInterfaz(() -> {
-                    if (conectada && maximo > 0) decirWifi(getString(R.string.volumen, silencio ? 0 : nivel, maximo));
-                });
-            }
-
-            @Override public void caida(Conexion.Motivo motivo, String detalle) {
-                enInterfaz(() -> {
-                    conectada = false;
-                    rechazos = motivo == Conexion.Motivo.COLGO ? rechazos + 1 : 0;
-                    boolean sinPermiso = motivo == Conexion.Motivo.SIN_PERMISO || rechazos >= RECHAZOS;
-                    decirWifi(sinPermiso ? getString(R.string.sin_permiso) : null);
-                    if (sinPermiso) {
-                        rechazos = 0;
-                        // Con otro cuadro abierto, o manejando otro aparato, no se interrumpe: queda el texto, y al elegirlo se vuelve a intentar.
-                        if (lugar.wifi() == este && (dialogo == null || !dialogo.isShowing())) ofrecerEmparejar(lugar, new Lugares.Tele(t.nombre, ip, t.huella));
-                    } else interfaz.postDelayed(reconectar, REINTENTAR_MS);
-                });
-            }
+        Lugares.Lugar l = lugares.actual();
+        List<Lugares.Aparato> quedan = visible && l != null ? l.porWifi() : new ArrayList<>();
+        if (!quedan.containsAll(enlaces.keySet())) mandarPendiente();
+        enlaces.values().removeIf(e -> {
+            if (quedan.contains(e.aparato)) return false;
+            e.cerrar();
+            return true;
         });
-        conexion.abrir();
+        equipo = l != null && l.principal().tele != null ? l.principal() : null;
+        for (Lugares.Aparato a : quedan) {
+            Enlace e = enlaces.get(a);
+            if (e == null) enlaces.put(a, e = new Enlace(this, lugares, buscador, a, oyenteWifi()));
+            else if (!e.rechazada) continue;
+            e.abrir();
+        }
+        prepararBluetooth();
+        mostrarLugar(l);
+    }
+
+    private Enlace.Oyente oyenteWifi() {
+        return new Enlace.Oyente() {
+            @Override public void cambio(Enlace e) {
+                if (e.aparato != equipo) return;
+                prepararBluetooth();
+                mostrarEstado();
+            }
+
+            @Override public void sinPermiso(Enlace e) {
+                // Con otro cuadro abierto, o manejando otro aparato, no se interrumpe: queda el texto, y al elegirlo se vuelve a intentar.
+                if (e.aparato != equipo || dialogo != null && dialogo.isShowing()) return;
+                Lugares.Tele t = e.aparato.tele;
+                ofrecerEmparejar(lugares.actual(), new Lugares.Tele(t.nombre, e.ip, t.huella));
+            }
+        };
+    }
+
+    private boolean conectada(Lugares.Aparato a) {
+        return enlaces.containsKey(a) && enlaces.get(a).conectada;
     }
 
     // --- Bluetooth, mientras no hay Wi-Fi ---
@@ -243,33 +210,32 @@ public final class Principal extends Activity {
         return bluetooth != null && bluetooth.conectado() && equipo != null && equipo.bt != null && equipo.bt.equals(bluetooth.equipo());
     }
 
-    /** @param texto null si no hay Wi-Fi con el equipo */
-    private void decirWifi(String texto) {
-        estadoWifi = texto;
-        mostrarEstado();
-    }
-
     private void mostrarEstado() {
         Lugares.Lugar l = lugares.actual();
+        Enlace e = enlaces.get(equipo);
         if (l == null) estado.setText(R.string.sin_lugar);
-        else if (l.wifi() == null) estado.setText(getString(R.string.por_infrarrojo, l.infrarrojo().nombre));
-        else if (estadoWifi != null) estado.setText(estadoWifi);
+        else if (equipo == null) estado.setText(getString(R.string.por_infrarrojo, l.principal().nombre));
+        else if (e == null) estado.setText(R.string.conectando);
+        else if (e.conectada || e.rechazada) estado.setText(e.estado);
+        else if (porBluetooth()) estado.setText(R.string.por_bluetooth);
+        else if (e.estado != null) estado.setText(e.estado);
         else if (bluetooth != null && equipo.bt != null && !ControlBt.permitido(this)) estado.setText(R.string.sin_permiso_bt);
-        else estado.setText(porBluetooth() ? R.string.por_bluetooth : l.infrarrojo() == null ? R.string.sin_conexion : R.string.solo_infrarrojo);
+        else estado.setText(l.elegido() == null && l.tele() != null ? R.string.solo_infrarrojo : R.string.sin_conexion);
     }
 
-    /** Le da un rato al Wi-Fi. Se llama en cada reintento: si ya está abierto con ese equipo, no lo toca. */
+    /** Con Wi-Fi sobra: hace lo mismo y más. Sin él, se le da un rato y después se pasa a Bluetooth. Si ya está abierto con ese equipo, no lo toca. */
     private void prepararBluetooth() {
         if (bluetooth == null || agregandoBt != null) return;
-        if (equipo.bt == null || bluetooth.equipo() != null && !equipo.bt.equals(bluetooth.equipo())) cerrarBluetooth();
-        if (equipo.bt == null || bluetooth.equipo() != null || esperandoWifi) return;
+        String bt = equipo == null || !visible || conectada(equipo) ? null : equipo.bt;
+        if (bt == null || bluetooth.equipo() != null && !bt.equals(bluetooth.equipo())) cerrarBluetooth();
+        if (bt == null || bluetooth.equipo() != null || esperandoWifi) return;
         esperandoWifi = true;
         interfaz.postDelayed(abrirBluetooth, ESPERAR_WIFI_MS);
     }
 
     private void abrirBluetooth() {
         esperandoWifi = false;
-        if (visible && !conectada && agregandoBt == null && equipo != null && equipo.bt != null) bluetooth.abrir(equipo.bt);
+        if (visible && agregandoBt == null && equipo != null && equipo.bt != null && !conectada(equipo)) bluetooth.abrir(equipo.bt);
     }
 
     private void cerrarBluetooth() {
@@ -286,16 +252,17 @@ public final class Principal extends Activity {
                     agregandoBt = null;
                     a.bt = bluetooth.equipo();
                     lugares.guardar();
-                    if (conectada) cerrarBluetooth();
+                    prepararBluetooth();
                     avisar(getString(R.string.bluetooth_listo, a.nombre));
                 }
-                if (!conectada && equipo != null) decirWifi(null);
+                mostrarEstado();
             }
 
             @Override public void fallo() {
                 agregandoBt = null;
                 avisar(getString(R.string.bluetooth_fallo));
-                if (!conectada) conectar();
+                prepararBluetooth();
+                mostrarEstado();
             }
         };
     }
@@ -388,18 +355,14 @@ public final class Principal extends Activity {
 
     /** Qué botones se ven y cuáles sirven, según lo que hay en el lugar y a quién le hablan. */
     private void acomodar(Lugares.Lugar l) {
-        boolean infrarrojo = l != null && l.infrarrojo() != null;
         mostrarSelector(l);
         // Abrir apps y escribir solo se puede por Wi-Fi; en su sitio van los canales.
-        boolean soloInfrarrojo = infrarrojo && l.wifi() == null;
+        boolean soloInfrarrojo = l != null && equipo == null;
         findViewById(R.id.fila_apps).setVisibility(soloInfrarrojo ? View.GONE : View.VISIBLE);
         findViewById(R.id.fila_texto).setVisibility(soloInfrarrojo ? View.GONE : View.VISIBLE);
         findViewById(R.id.fila_canales).setVisibility(soloInfrarrojo ? View.VISIBLE : View.GONE);
-        findViewById(R.id.entrada).setVisibility(infrarrojo ? View.VISIBLE : View.GONE);
-        for (View v : teclas) {
-            boolean sirve = l == null || porInfrarrojo(tecla(v)) != null || !deLaTele(tecla(v));
-            v.setAlpha(sirve ? 1 : 0.35f);
-        }
+        findViewById(R.id.entrada).setVisibility(destinos(KeyEvent.KEYCODE_TV_INPUT).isEmpty() ? View.GONE : View.VISIBLE);
+        for (View v : teclas) v.setAlpha(l == null || algunoTiene(destinos(tecla(v)), tecla(v)) ? 1 : 0.35f);
     }
 
     /** Un botón por aparato, y «Juntos» si se puede. Con uno solo no hay qué elegir. */
@@ -419,7 +382,7 @@ public final class Principal extends Activity {
             Button boton = (Button) fila.getChildAt(i);
             String texto = a == null ? getString(R.string.juntos) : a.nombre;
             if (!texto.contentEquals(boton.getText())) boton.setText(texto);
-            boton.setContentDescription(a == null ? getString(R.string.juntos_detalle, l.primero(false).nombre, l.primero(true).nombre)
+            boton.setContentDescription(a == null ? getString(R.string.juntos_detalle, nombres(l.juntos()))
                     : getString(R.string.manejar_solo, a.nombre));
             boton.setSelected(a == l.elegido());
             boton.setOnClickListener(v -> elegirAparato(l, a));
@@ -446,19 +409,11 @@ public final class Principal extends Activity {
     private void elegirAparato(Lugares.Lugar l, Lugares.Aparato a) {
         l.elegir(a);
         lugares.guardar();
-        Lugares.Aparato w = l.wifi();
-        if (w != null && (w != equipo || !conectada)) {
-            rechazos = 0;
-            conectar();
-        } else mostrarLugar(l);
+        conectar();
     }
 
-    /** El router puede cambiarle la IP a la tele: se la reconoce por nombre, y la huella confirma que es ella. */
     private void cambiaronEncontradas() {
-        String ip = equipo == null ? null : buscador.encontradas.get(equipo.tele.nombre);
-        if (ip != null && !ip.equals(ipEnUso) && !conectada) {
-            conectar(); // toma la IP nueva
-        }
+        for (Enlace e : enlaces.values()) e.buscarIpNueva();
         if (alEncontrar != null) alEncontrar.run();
     }
 
@@ -474,7 +429,7 @@ public final class Principal extends Activity {
             }
             else if (tag.startsWith("app:")) {
                 v.setOnClickListener(x -> {
-                    if (hayConexion()) conexion.abrirEnlace(tag.substring(4));
+                    if (hayConexion(equipo)) enlaces.get(equipo).conexion().abrirEnlace(tag.substring(4));
                 });
             } else if (v instanceof ViewGroup) prepararBotones((ViewGroup) v);
         }
@@ -493,43 +448,52 @@ public final class Principal extends Activity {
         return codigo == KeyEvent.KEYCODE_VOLUME_UP || codigo == KeyEvent.KEYCODE_VOLUME_DOWN || codigo == KeyEvent.KEYCODE_VOLUME_MUTE;
     }
 
-    /** Si esa tecla solo puede ir a la tele por infrarrojo, aunque su control no la tenga. */
-    private boolean deLaTele(int codigo) {
+    /** A quiénes les toca esa tecla ahora, aunque no la tengan o no se pueda llegar a ellos. */
+    private List<Lugares.Aparato> destinos(int codigo) {
         Lugares.Lugar l = lugares.actual();
-        return l != null && l.infrarrojo() != null && (l.wifi() == null || soloDeTele(codigo));
+        List<Lugares.Aparato> r = new ArrayList<>();
+        if (l == null) return r;
+        Lugares.Aparato a = l.elegido();
+        if (a == null && esVolumen(codigo) && algunoTiene(l.volumen(), codigo)) return l.volumen();
+        if (a == null) a = soloDeTele(codigo) ? l.tele() : l.flechas();
+        if (a != null && !(soloDeTele(codigo) && a.tele != null)) r.add(a);
+        return r;
     }
 
-    /** El código infrarrojo si esa tecla va a la tele por esa vía; null si va al equipo o no va. */
-    private Senal porInfrarrojo(int codigo) {
-        Lugares.Lugar l = lugares.actual();
-        if (l == null || l.infrarrojo() == null) return null;
-        return deLaTele(codigo) || esVolumen(codigo) && l.volumen != Lugares.EQUIPO ? l.infrarrojo().mando.senal(codigo) : null;
+    private static boolean algunoTiene(List<Lugares.Aparato> cuales, int codigo) {
+        for (Lugares.Aparato a : cuales) if (a.tele != null || a.mando.senal(codigo) != null) return true;
+        return false;
     }
 
-    private boolean llegaAlEquipo(int codigo) {
-        return conectada || porBluetooth() && ControlBt.sabe(codigo);
+    private boolean llega(Lugares.Aparato a, int codigo) {
+        if (a.mando != null) return a.mando.senal(codigo) != null;
+        return conectada(a) || a == equipo && porBluetooth() && ControlBt.sabe(codigo);
     }
 
-    private void alEquipo(int codigo) {
-        if (conectada) conexion.tecla(codigo, Conexion.CORTA);
-        else bluetooth.tecla(codigo);
-    }
-
-    /** @param repetida viene de mantener apretado: si no se puede, no se avisa de nuevo */
-    private void enviar(int codigo, boolean repetida) {
-        Lugares.Lugar l = lugares.actual();
-        Senal s = porInfrarrojo(codigo);
-        if (s != null) {
-            emisor.pulsar(s, false, repetida);
-            boolean losDos = l.wifi() != null && esVolumen(codigo) && l.volumen == Lugares.JUNTOS;
-            if (losDos && llegaAlEquipo(codigo)) alEquipo(codigo);
-        } else if (deLaTele(codigo)) {
-            if (!repetida) avisarCorto(R.string.sin_boton);
-        } else if (llegaAlEquipo(codigo)) {
-            alEquipo(codigo);
-        } else if (!repetida) {
-            hayConexion(); // dice por qué no
+    /**
+     * @param repetida viene de mantener apretado: si no se puede, no se avisa de nuevo
+     * @return false si no le llegó a nadie
+     */
+    private boolean enviar(int codigo, boolean repetida) {
+        List<Lugares.Aparato> cuales = destinos(codigo);
+        List<Senal> senales = new ArrayList<>();
+        boolean llego = false;
+        for (Lugares.Aparato a : cuales) {
+            if (!llega(a, codigo)) continue;
+            llego = true;
+            if (a.mando != null) senales.add(a.mando.senal(codigo));
+            else if (conectada(a)) enlaces.get(a).tecla(codigo);
+            else bluetooth.tecla(codigo);
         }
+        if (!senales.isEmpty()) emisor.pulsar(senales, false, repetida);
+        if (llego || repetida) return llego;
+        for (Lugares.Aparato a : cuales) {
+            if (a.tele == null) continue;
+            hayConexion(a); // dice por qué no
+            return false;
+        }
+        avisarCorto(cuales.isEmpty() ? R.string.sin_lugar : R.string.sin_boton);
+        return false;
     }
 
     private void prepararTecla(View v, int codigo) {
@@ -543,19 +507,20 @@ public final class Principal extends Activity {
             private boolean largaBt;
             private final Runnable alMantener = new Runnable() {
                 @Override public void run() {
-                    Senal s = porInfrarrojo(codigo);
-                    if (s == null && (deLaTele(codigo) || !llegaAlEquipo(codigo))) return;
                     if (repite) {
-                        enviar(codigo, true);
-                        interfaz.postDelayed(this, REPETIR_CADA_MS);
-                    } else if (s == null) { // por infrarrojo no hay «mantener»: se manda al soltar
+                        if (enviar(codigo, true)) interfaz.postDelayed(this, REPETIR_CADA_MS);
+                        return;
+                    }
+                    List<Lugares.Aparato> cuales = destinos(codigo);
+                    Lugares.Aparato a = cuales.size() == 1 ? cuales.get(0) : null;
+                    if (a != null && a.tele != null && llega(a, codigo)) { // por infrarrojo no hay «mantener»: se manda al soltar
                         v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-                        largaBt = !conectada;
+                        largaBt = !conectada(a);
                         if (largaBt) {
                             bluetooth.apretar(codigo);
                             return;
                         }
-                        larga = conexion;
+                        larga = enlaces.get(a).conexion();
                         larga.tecla(codigo, Conexion.INICIO_LARGA);
                     }
                 }
@@ -603,82 +568,114 @@ public final class Principal extends Activity {
         Toast.makeText(this, texto, Toast.LENGTH_SHORT).show();
     }
 
-    private boolean hayConexion() {
-        if (conectada) return true;
-        if (equipo == null) avisarCorto(R.string.sin_lugar);
-        else if (porBluetooth()) avisarCorto(R.string.pide_wifi);
-        else avisarCorto(getString(R.string.sin_conectar, equipo.nombre));
+    /** Si no hay, dice por qué. */
+    private boolean hayConexion(Lugares.Aparato a) {
+        if (a == null) avisarCorto(R.string.sin_lugar);
+        else if (conectada(a)) return true;
+        else if (a == equipo && porBluetooth()) avisarCorto(R.string.pide_wifi);
+        else avisarCorto(getString(R.string.sin_conectar, a.nombre));
         return false;
     }
 
     private void encenderOApagar() {
         Lugares.Lugar l = lugares.actual();
-        Lugares.Aparato tele = l == null ? null : l.infrarrojo();
-        Senal s = tele == null ? null : tele.mando.senal(Mando.ENCENDER);
-        if (s == null && tele != null && l.wifi() == null) avisarCorto(R.string.sin_boton);
-        else if (s == null) encenderOApagarEquipo();
-        else if (l.wifi() == null) emisor.pulsar(s, true, false);
-        else if (l.encendido == null) preguntarEncendido(l);
-        else encenderOApagarJuntos(l, s);
+        if (l == null) {
+            avisarCorto(R.string.sin_lugar);
+            return;
+        }
+        Lugares.Aparato a = l.elegido();
+        if (a == null) {
+            if (l.preguntado || losQueSeApagan(l.aparatos).isEmpty()) encenderOApagarJuntos(losQueSeApagan(l.encendido()));
+            else elegirEncendido(l, R.string.encendido_detalle, this::encenderOApagar);
+        } else if (a.tele != null) encenderOApagarEquipos(Collections.singletonList(a));
+        else if (a.mando.senal(Mando.ENCENDER) == null) avisarCorto(R.string.sin_boton);
+        else emisor.pulsar(a.mando.senal(Mando.ENCENDER), true, false);
+    }
+
+    private static List<Lugares.Aparato> losQueSeApagan(List<Lugares.Aparato> cuales) {
+        List<Lugares.Aparato> r = new ArrayList<>();
+        for (Lugares.Aparato a : cuales) if (a.tele != null || a.mando.senal(Mando.ENCENDER) != null) r.add(a);
+        return r;
     }
 
     /**
-     * La tele va primero: si el equipo se durmiera antes, algunos la apagan por HDMI y el infrarrojo la encendería de nuevo. Al equipo
-     * se le manda dormir o despertar, que no alternan, porque la tele también puede haberlo hecho por HDMI.
+     * El infrarrojo va primero: si un equipo se durmiera antes, algunos apagan la tele por HDMI y el infrarrojo la encendería de
+     * nuevo. A los equipos se les manda dormir o despertar, que no alternan, porque la tele también puede haberlo hecho por HDMI.
      */
-    private void encenderOApagarJuntos(Lugares.Lugar l, Senal s) {
-        if (!emisor.pulsar(s, true, false) || l.encendido != Lugares.JUNTOS) return;
-        if (trasLaTele != null) { // dos toques seguidos: la tele quedó como estaba, y el equipo también
+    private void encenderOApagarJuntos(List<Lugares.Aparato> cuales) {
+        List<Senal> senales = new ArrayList<>();
+        List<Lugares.Aparato> equipos = new ArrayList<>();
+        for (Lugares.Aparato a : cuales) {
+            if (a.tele != null) equipos.add(a);
+            else senales.add(a.mando.senal(Mando.ENCENDER));
+        }
+        if (senales.isEmpty()) {
+            if (equipos.isEmpty()) avisarCorto(R.string.sin_boton);
+            else encenderOApagarEquipos(equipos);
+            return;
+        }
+        if (!emisor.pulsar(senales, true, false) || equipos.isEmpty()) return;
+        if (trasLaTele != null) { // dos toques seguidos: la tele quedó como estaba, y los equipos también
             interfaz.removeCallbacks(trasLaTele);
             trasLaTele = null;
             return;
         }
-        if (!conectada) {
-            // Sin Wi-Fi suele estar dormido y lo despierta la tele. Por Bluetooth está despierto, y así no se lo puede dormir.
-            if (porBluetooth()) avisarCorto(getString(R.string.equipo_sigue, equipo.nombre));
-            return;
-        }
-        Conexion esta = conexion;
-        int tecla = encendida ? KeyEvent.KEYCODE_SLEEP : KeyEvent.KEYCODE_WAKEUP;
+        // Sin Wi-Fi suelen estar dormidos y los despierta la tele. Por Bluetooth está despierto, y así no se lo puede dormir.
+        if (equipos.contains(equipo) && !conectada(equipo) && porBluetooth()) avisarCorto(getString(R.string.equipo_sigue, equipo.nombre));
+        List<Enlace> conWifi = conectados(equipos);
+        if (conWifi.isEmpty()) return;
+        int tecla = algunoEncendido(conWifi) ? KeyEvent.KEYCODE_SLEEP : KeyEvent.KEYCODE_WAKEUP;
         trasLaTele = () -> {
             trasLaTele = null;
-            if (conexion == esta && conectada) esta.tecla(tecla, Conexion.CORTA);
+            for (Enlace e : conWifi) e.tecla(tecla);
         };
-        interfaz.postDelayed(trasLaTele, TRAS_LA_TELE_MS);
+        interfaz.postDelayed(trasLaTele, TRAS_LA_TELE_MS + POR_TELE_MS * (senales.size() - 1));
     }
 
-    /** Una vez por lugar: dormir el equipo puede dejarlo sin Wi-Fi, y eso hay que saberlo antes. */
-    private void preguntarEncendido(Lugares.Lugar l) {
-        mostrar(new AlertDialog.Builder(this).setTitle(R.string.encendido_titulo).setMessage(R.string.encendido_detalle)
-                .setNeutralButton(R.string.cancelar, null)
-                .setNegativeButton(R.string.solo_la_tele, (d, i) -> guardarEncendido(l, Lugares.TELE))
-                .setPositiveButton(R.string.los_dos, (d, i) -> guardarEncendido(l, Lugares.JUNTOS)));
+    private List<Enlace> conectados(List<Lugares.Aparato> cuales) {
+        List<Enlace> r = new ArrayList<>();
+        for (Lugares.Aparato a : cuales) if (conectada(a)) r.add(enlaces.get(a));
+        return r;
     }
 
-    private void guardarEncendido(Lugares.Lugar l, int cual) {
-        l.encendido = cual;
-        lugares.guardar();
-        encenderOApagar();
+    private static boolean algunoEncendido(List<Enlace> cuales) {
+        for (Enlace e : cuales) if (e.encendida) return true;
+        return false;
     }
 
-    /** Apagar se confirma: hay equipos que cortan el Wi-Fi al dormirse y después no hay cómo despertarlos. */
-    private void encenderOApagarEquipo() {
-        if (!hayConexion()) return;
-        if (!encendida) {
-            conexion.tecla(KeyEvent.KEYCODE_POWER, Conexion.CORTA);
+    /** Solo por Wi-Fi. Apagar se confirma: hay equipos que cortan el Wi-Fi al dormirse y después no hay cómo despertarlos. */
+    private void encenderOApagarEquipos(List<Lugares.Aparato> cuales) {
+        List<Enlace> conWifi = conectados(cuales);
+        if (conWifi.isEmpty()) {
+            hayConexion(cuales.get(0));
             return;
         }
-        mostrar(new AlertDialog.Builder(this).setTitle(getString(R.string.apagar_titulo, equipo.nombre)).setMessage(lugares.actual().primero(false) == null ? R.string.apagar_detalle : R.string.apagar_detalle_con_tele)
+        boolean uno = cuales.size() == 1;
+        if (!algunoEncendido(conWifi)) {
+            for (Enlace e : conWifi) e.tecla(uno ? KeyEvent.KEYCODE_POWER : KeyEvent.KEYCODE_WAKEUP);
+            return;
+        }
+        List<Lugares.Aparato> seApagan = new ArrayList<>();
+        for (Enlace e : conWifi) seApagan.add(e.aparato);
+        mostrar(new AlertDialog.Builder(this).setTitle(getString(R.string.apagar_titulo, nombres(seApagan)))
+                .setMessage(lugares.actual().primero(false) == null ? R.string.apagar_detalle : R.string.apagar_detalle_con_tele)
                 .setNegativeButton(R.string.cancelar, null)
                 .setPositiveButton(R.string.apagar, (d, i) -> {
-                    if (hayConexion()) conexion.tecla(KeyEvent.KEYCODE_POWER, Conexion.CORTA);
+                    if (uno && !hayConexion(cuales.get(0))) return;
+                    for (Enlace e : conWifi) e.tecla(uno ? KeyEvent.KEYCODE_POWER : KeyEvent.KEYCODE_SLEEP);
                 }));
+    }
+
+    private static String nombres(List<Lugares.Aparato> cuales) {
+        List<String> r = new ArrayList<>();
+        for (Lugares.Aparato a : cuales) r.add(a.nombre);
+        return String.join(", ", r);
     }
 
     private void enviarTexto() {
         EditText campo = findViewById(R.id.texto);
-        if (campo.length() == 0 || !hayConexion()) return;
-        conexion.texto(campo.getText().toString());
+        if (campo.length() == 0 || !hayConexion(equipo)) return;
+        enlaces.get(equipo).conexion().texto(campo.getText().toString());
         campo.setText("");
     }
 
@@ -690,18 +687,15 @@ public final class Principal extends Activity {
             campo.requestFocus();
             return;
         }
-        if (!hayConexion()) return;
-        conexion.abrirEnlace("https://www.youtube.com/results?search_query=" + Uri.encode(campo.getText().toString()));
+        if (!hayConexion(equipo)) return;
+        enlaces.get(equipo).conexion().abrirEnlace("https://www.youtube.com/results?search_query=" + Uri.encode(campo.getText().toString()));
         campo.setText("");
     }
 
     /** Los botones de volumen del teléfono mueven el de la tele. */
     @Override public boolean onKeyDown(int codigo, KeyEvent e) {
         if (codigo == KeyEvent.KEYCODE_VOLUME_UP || codigo == KeyEvent.KEYCODE_VOLUME_DOWN) {
-            if (porInfrarrojo(codigo) != null || !deLaTele(codigo) && llegaAlEquipo(codigo)) {
-                enviar(codigo, e.getRepeatCount() > 0);
-                return true;
-            }
+            if (enviar(codigo, true)) return true; // si no le llega a nadie, mueve el del teléfono
         }
         return super.onKeyDown(codigo, e);
     }
@@ -813,13 +807,11 @@ public final class Principal extends Activity {
     }
 
     private void usar(Lugares.Lugar l) {
-        rechazos = 0;
         lugares.usar(l);
         conectar();
     }
 
     private void mover(Lugares.Aparato a, Lugares.Lugar desde, Lugares.Lugar hacia) {
-        rechazos = 0;
         lugares.mover(a, desde, hacia);
         conectar();
     }
@@ -862,42 +854,97 @@ public final class Principal extends Activity {
             acciones.add(() -> editarAparato(l, a));
         }
         if (l.puedeJuntos()) {
-            String tele = l.primero(false).nombre, equipo = l.primero(true).nombre;
-            if (l.aparatos.size() > 2) {
-                textos.add(getString(R.string.quienes_juntos, tele, equipo));
-                acciones.add(() -> avisar(getString(R.string.quienes_juntos_detalle)));
-            }
-            String[] volumenes = {getString(R.string.los_dos), tele, equipo};
-            textos.add(getString(R.string.volumen_juntos, volumenes[l.volumen]));
-            acciones.add(() -> mostrar(new AlertDialog.Builder(this).setTitle(R.string.volumen_titulo)
-                    .setSingleChoiceItems(volumenes, l.volumen, (d, i) -> {
-                        l.volumen = i;
-                        lugares.guardar();
-                        acomodar(lugares.actual());
-                        d.dismiss();
-                    }).setNegativeButton(R.string.cancelar, null)));
-            String[] encendidos = {volumenes[0], volumenes[1]};
-            textos.add(getString(R.string.encendido_juntos, l.encendido == null ? getString(R.string.preguntar) : encendidos[l.encendido]));
-            acciones.add(() -> mostrar(new AlertDialog.Builder(this).setTitle(R.string.encendido_titulo)
-                    .setSingleChoiceItems(encendidos, l.encendido == null ? -1 : l.encendido, (d, i) -> {
-                        l.encendido = i;
-                        lugares.guardar();
-                        d.dismiss();
-                    }).setNegativeButton(R.string.cancelar, null)));
-            textos.add(getString(R.string.encender_juntos));
-            acciones.add(() -> avisar(getString(R.string.encender_juntos_detalle)));
+            textos.add(getString(R.string.reparto));
+            acciones.add(() -> editarJuntos(l));
         }
         textos.add(getString(R.string.borrar_lugar));
         acciones.add(() -> mostrar(new AlertDialog.Builder(this).setTitle(getString(R.string.borrar_titulo, l.nombre))
                 .setMessage(R.string.borrar_detalle).setNegativeButton(R.string.cancelar, null)
                 .setPositiveButton(R.string.borrar_lugar, (d, i) -> {
-                    rechazos = 0;
-                    lugares.borrar(l);
+                                lugares.borrar(l);
                     conectar();
                     if (lugares.actual() == null) elegirLugar();
                 })));
         mostrar(new AlertDialog.Builder(this).setTitle(l.nombre)
                 .setItems(textos.toArray(new String[0]), (d, i) -> acciones.get(i).run()).setNegativeButton(R.string.cancelar, null));
+    }
+
+    /** Cada elección vuelve acá, para ver cómo quedó el conjunto. */
+    private void editarJuntos(Lugares.Lugar l) {
+        List<String> textos = new ArrayList<>();
+        List<Runnable> acciones = new ArrayList<>();
+        textos.add(getString(R.string.reparto_flechas, l.flechas().nombre));
+        acciones.add(() -> mostrar(new AlertDialog.Builder(this).setTitle(R.string.flechas_titulo)
+                .setSingleChoiceItems(l.nombres(null).toArray(new String[0]), l.aparatos.indexOf(l.flechas()), (d, i) -> {
+                    l.flechas(l.aparatos.get(i));
+                    seRepartio(l);
+                }).setNegativeButton(R.string.cancelar, (d, i) -> editarJuntos(l))));
+        textos.add(getString(R.string.reparto_volumen, nombres(l.volumen())));
+        acciones.add(() -> elegirVarios(R.string.volumen_titulo, 0, l.aparatos, l.volumen(), cuales -> {
+            l.volumen(cuales);
+            seRepartio(l);
+        }));
+        List<Lugares.Aparato> conEncendido = losQueSeApagan(l.encendido());
+        if (!losQueSeApagan(l.aparatos).isEmpty()) {
+            textos.add(getString(R.string.reparto_encendido, l.preguntado ? nombres(conEncendido) : getString(R.string.preguntar)));
+            acciones.add(() -> elegirEncendido(l, 0, () -> seRepartio(l)));
+        }
+        if (l.primero(true) != null && l.primero(false) != null) {
+            textos.add(getString(R.string.encender_juntos));
+            acciones.add(() -> avisar(getString(R.string.encender_juntos_detalle)));
+        }
+        mostrar(new AlertDialog.Builder(this).setTitle(R.string.reparto)
+                .setItems(textos.toArray(new String[0]), (d, i) -> acciones.get(i).run()).setPositiveButton(R.string.listo, null));
+    }
+
+    private void seRepartio(Lugares.Lugar l) {
+        lugares.guardar();
+        conectar();
+        editarJuntos(l);
+    }
+
+    private void elegirEncendido(Lugares.Lugar l, int detalle, Runnable despues) {
+        elegirVarios(R.string.encendido_titulo, detalle, losQueSeApagan(l.aparatos), l.encendido(), cuales -> {
+            l.encendido(cuales);
+            lugares.guardar();
+            conectar(); // puede hacer falta uno que no estaba conectado
+            despues.run();
+        });
+    }
+
+    /** @param detalle 0 si no lleva */
+    private void elegirVarios(int titulo, int detalle, List<Lugares.Aparato> opciones, List<Lugares.Aparato> marcados, Consumer<List<Lugares.Aparato>> alElegir) {
+        LinearLayout caja = new LinearLayout(this);
+        caja.setOrientation(LinearLayout.VERTICAL);
+        if (detalle != 0) {
+            TextView texto = new TextView(this);
+            texto.setTextSize(16);
+            texto.setText(getString(detalle) + "\n");
+            caja.addView(texto);
+        }
+        List<CheckBox> casillas = new ArrayList<>();
+        for (Lugares.Aparato a : opciones) {
+            CheckBox c = new CheckBox(this);
+            c.setText(a.nombre);
+            c.setTextSize(16);
+            c.setMinHeight((int) (48 * getResources().getDisplayMetrics().density));
+            c.setChecked(marcados.contains(a));
+            casillas.add(c);
+            caja.addView(c);
+        }
+        ScrollView rollo = new ScrollView(this);
+        rollo.addView(conMargen(caja));
+        AlertDialog este = mostrar(new AlertDialog.Builder(this).setTitle(titulo).setView(rollo).setNegativeButton(R.string.cancelar, null)
+                .setPositiveButton(R.string.guardar, (d, i) -> {
+                    List<Lugares.Aparato> cuales = new ArrayList<>();
+                    for (int k = 0; k < casillas.size(); k++) if (casillas.get(k).isChecked()) cuales.add(opciones.get(k));
+                    alElegir.accept(cuales);
+                }));
+        if (este == null) return;
+        Button guardar = este.getButton(AlertDialog.BUTTON_POSITIVE);
+        Runnable revisar = () -> guardar.setEnabled(casillas.stream().anyMatch(CheckBox::isChecked)); // al menos uno
+        for (CheckBox c : casillas) c.setOnCheckedChangeListener((v, si) -> revisar.run());
+        revisar.run();
     }
 
     private void editarAparato(Lugares.Lugar l, Lugares.Aparato a) {
@@ -1049,8 +1096,7 @@ public final class Principal extends Activity {
                         if (emparejador != e) return;
                         cancelarEmparejamiento();
                         dialogo.dismiss();
-                        rechazos = 0;
-                        Lugares.Aparato a = lugares.ponerTele(destino, new Lugares.Tele(t.nombre, t.ip, huella), t.huella);
+                                        Lugares.Aparato a = lugares.ponerTele(destino, new Lugares.Tele(t.nombre, t.ip, huella), t.huella);
                         conectar();
                         if (t.huella == null) ofrecerTele(lugares.actual(), a);
                     });

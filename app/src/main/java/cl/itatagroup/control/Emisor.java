@@ -5,6 +5,8 @@ import android.hardware.ConsumerIrManager;
 import android.os.SystemClock;
 import android.util.Log;
 
+import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -32,28 +34,34 @@ final class Emisor {
     }
 
     /**
-     * Una pulsación.
+     * Una pulsación, igual o distinta para cada aparato: salen una tras otra y cuentan como un solo envío.
      *
      * @param repetida viene de mantener apretado: si el emisor está ocupado se descarta, para que al soltar no queden envíos en
      *                 cola. Los toques sueltos sí esperan su turno.
      * @return false si había demasiado en espera y no se va a emitir
      */
-    boolean pulsar(Senal s, boolean firme, boolean repetida) {
+    boolean pulsar(List<Senal> cuales, boolean firme, boolean repetida) {
         if (pendientes.get() >= (repetida ? 1 : EN_COLA)) return false;
         if (hilo.isShutdown()) return false; // la pantalla se cerró con el botón apretado
-        int[] patron = s.pulsacion(vuelta++, firme);
+        int esta = vuelta++;
         pendientes.incrementAndGet();
         hilo.execute(() -> {
-            try {
-                ir.transmit(s.frecuencia, patron);
-                SystemClock.sleep(PAUSA_MS);
-            } catch (RuntimeException e) { // hay fabricantes que fallan con frecuencias que dicen aceptar
-                Log.w("ControlTV", "No se pudo emitir", e);
-            } finally {
-                pendientes.decrementAndGet();
+            for (Senal s : cuales) {
+                int[] patron = s.pulsacion(esta, firme);
+                try {
+                    ir.transmit(s.frecuencia, patron);
+                    SystemClock.sleep(PAUSA_MS);
+                } catch (RuntimeException e) { // hay fabricantes que fallan con frecuencias que dicen aceptar
+                    Log.w("ControlTV", "No se pudo emitir", e);
+                }
             }
+            pendientes.decrementAndGet();
         });
         return true;
+    }
+
+    boolean pulsar(Senal s, boolean firme, boolean repetida) {
+        return pulsar(Collections.singletonList(s), firme, repetida);
     }
 
     void cerrar() {
