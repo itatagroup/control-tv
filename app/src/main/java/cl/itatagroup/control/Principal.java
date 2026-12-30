@@ -541,7 +541,8 @@ public final class Principal extends Activity {
     }
 
     private boolean hayConexion() {
-        if (!conectada) avisarCorto(lugares.actual() == null ? R.string.sin_lugar : porBluetooth() ? R.string.pide_wifi : R.string.sin_conectar);
+        if (!conectada) avisarCorto(lugares.actual() == null ? R.string.sin_lugar : porBluetooth() ? R.string.pide_wifi
+                : lugares.actual().mando == null ? R.string.sin_conectar : R.string.sin_equipo);
         return conectada;
     }
 
@@ -748,13 +749,13 @@ public final class Principal extends Activity {
 
     private void ponerInfrarrojo(Lugares.Lugar destino) {
         asistente.empezar((marca, mando) -> {
-            Lugares.Lugar l = destino == null ? new Lugares.Lugar(marca) : destino;
+            Lugares.Lugar l = destino == null ? new Lugares.Lugar(nombreLibre(marca)) : destino;
             l.marca = marca;
             l.mando = mando;
             usar(l);
-            AlertDialog.Builder b = new AlertDialog.Builder(this).setMessage(getString(R.string.infrarrojo_listo, marca))
-                    .setPositiveButton(R.string.seguir, null);
             Senal encender = mando.senal(Mando.ENCENDER);
+            AlertDialog.Builder b = new AlertDialog.Builder(this).setPositiveButton(R.string.seguir, null)
+                    .setMessage(getString(encender == null ? R.string.infrarrojo_listo_sin_encendido : R.string.infrarrojo_listo, marca));
             if (encender != null) b.setNeutralButton(R.string.encender_tele, (d, i) -> emisor.pulsar(encender, true, false));
             mostrar(b);
         });
@@ -797,15 +798,15 @@ public final class Principal extends Activity {
             textos.add(getString(R.string.encender_juntos));
             acciones.add(() -> avisar(getString(R.string.encender_juntos_detalle)));
             textos.add(getString(R.string.quitar_infrarrojo, l.marca));
-            acciones.add(() -> {
+            acciones.add(() -> confirmarQuitar(getString(R.string.quitar_infrarrojo_titulo, l.marca), R.string.quitar_infrarrojo_detalle, () -> {
                 l.quitarInfrarrojo();
                 usar(l);
-            });
+            }));
             textos.add(getString(R.string.quitar_wifi, l.tele.nombre));
-            acciones.add(() -> {
+            acciones.add(() -> confirmarQuitar(getString(R.string.quitar_wifi_titulo, l.tele.nombre), R.string.quitar_wifi_detalle, () -> {
                 l.quitarTele();
                 usar(l);
-            });
+            }));
         }
         textos.add(getString(R.string.borrar_lugar));
         acciones.add(() -> mostrar(new AlertDialog.Builder(this).setTitle(getString(R.string.borrar_titulo, l.nombre))
@@ -818,6 +819,23 @@ public final class Principal extends Activity {
                 })));
         mostrar(new AlertDialog.Builder(this).setTitle(l.nombre)
                 .setItems(textos.toArray(new String[0]), (d, i) -> acciones.get(i).run()).setNegativeButton(R.string.cancelar, null));
+    }
+
+    private void confirmarQuitar(String titulo, int detalle, Runnable quitar) {
+        mostrar(new AlertDialog.Builder(this).setTitle(titulo).setMessage(detalle).setNegativeButton(R.string.cancelar, null)
+                .setPositiveButton(R.string.quitar, (d, i) -> quitar.run()));
+    }
+
+    /** La marca, con número si ya hay un lugar que se llama así. */
+    private String nombreLibre(String marca) {
+        String n = marca;
+        for (int i = 2; hayLugar(n); i++) n = marca + " " + i;
+        return n;
+    }
+
+    private boolean hayLugar(String nombre) {
+        for (Lugares.Lugar l : lugares.lista) if (l.nombre.equals(nombre)) return true;
+        return false;
     }
 
     private void cambiarNombre(Lugares.Lugar l) {
