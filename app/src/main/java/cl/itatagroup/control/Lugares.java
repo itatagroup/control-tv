@@ -54,6 +54,25 @@ final class Lugares {
         Lugar(String nombre) {
             this.nombre = nombre;
         }
+
+        void quitarTele() {
+            tele = null;
+            bt = null;
+            olvidarReparto();
+        }
+
+        void quitarInfrarrojo() {
+            mando = null;
+            marca = null;
+            olvidarReparto();
+        }
+
+        /** Lo elegido valía para esos dos aparatos: con otro se vuelve a preguntar. */
+        private void olvidarReparto() {
+            destino = JUNTOS;
+            volumen = TELE;
+            encendido = null;
+        }
     }
 
     private final SharedPreferences datos;
@@ -142,8 +161,7 @@ final class Lugares {
             }
             // El equipo se muda: no queda en dos lugares, y un lugar sin nada se va.
             if (l.bt == null) l.bt = x.bt;
-            x.tele = null;
-            x.bt = null;
+            x.quitarTele();
             if (x.mando == null) lista.remove(x);
         }
         if (l == null) l = new Lugar(t.nombre);

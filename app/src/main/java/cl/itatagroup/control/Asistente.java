@@ -151,7 +151,11 @@ final class Asistente {
                 }));
         if (este == null) return;
         este.setCanceledOnTouchOutside(false);
-        este.setOnCancelListener(d -> volver()); // el botón atrás del teléfono
+        // El atrás del teléfono; con muchos códigos de volumen, retroceder de a uno para salir sería eterno.
+        este.setOnCancelListener(d -> {
+            if (volumen) elegirMarca();
+            else volver();
+        });
         este.setOnDismissListener(d -> parar());
         Button si = este.getButton(AlertDialog.BUTTON_POSITIVE), no = este.getButton(AlertDialog.BUTTON_NEGATIVE);
         si.setEnabled(false);

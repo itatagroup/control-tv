@@ -86,6 +86,7 @@
   <string name="equipo_detalle">Manejar solo el equipo</string>
   <string name="los_dos">Los dos</string>
   <string name="solo_la_tele">Solo la tele</string>
+  <string name="equipo_sigue">Para apagar el equipo hace falta el Wi-Fi</string>
   <string name="preguntar">Preguntar</string>
   <string name="volumen_juntos">Volumen en «Juntos»: %1$s</string>
   <string name="volumen_titulo">¿Qué volumen se mueve en «Juntos»?</string>

@@ -62,6 +62,8 @@ public final class Principal extends Activity {
     /** Cambia en cada búsqueda: los avisos de una anterior se descartan. */
     private int busquedaBt;
     private final Runnable abrirBluetooth = this::abrirBluetooth;
+    /** Lo que falta mandarle al equipo después de encender o apagar la tele. */
+    private Runnable trasLaTele;
     private Buscador buscador;
     private Conexion conexion;
     private Emparejador emparejador;
@@ -126,6 +128,10 @@ public final class Principal extends Activity {
         visible = false;
         asistente.parar();
         buscador.parar();
+        if (trasLaTele != null) { // apagó y salió enseguida: que el equipo no quede encendido
+            interfaz.removeCallbacks(trasLaTele);
+            trasLaTele.run();
+        }
         desconectar();
         if (agregandoBt != null && (buscandoBt || bluetooth.equipo() != null)) { // no sigue en segundo plano
             agregandoBt = null;
@@ -555,13 +561,24 @@ public final class Principal extends Activity {
      * se le manda dormir o despertar, que no alternan, porque la tele también puede haberlo hecho por HDMI.
      */
     private void encenderOApagarJuntos(Lugares.Lugar l, Senal s) {
-        emisor.pulsar(s, true, false);
-        if (l.encendido != Lugares.JUNTOS || !conectada) return; // dormido y sin Wi-Fi, lo despierta la tele
+        if (!emisor.pulsar(s, true, false) || l.encendido != Lugares.JUNTOS) return;
+        if (trasLaTele != null) { // dos toques seguidos: la tele quedó como estaba, y el equipo también
+            interfaz.removeCallbacks(trasLaTele);
+            trasLaTele = null;
+            return;
+        }
+        if (!conectada) {
+            // Sin Wi-Fi suele estar dormido y lo despierta la tele. Por Bluetooth está despierto, y así no se lo puede dormir.
+            if (porBluetooth()) avisarCorto(R.string.equipo_sigue);
+            return;
+        }
         Conexion esta = conexion;
         int tecla = encendida ? KeyEvent.KEYCODE_SLEEP : KeyEvent.KEYCODE_WAKEUP;
-        interfaz.postDelayed(() -> {
+        trasLaTele = () -> {
+            trasLaTele = null;
             if (conexion == esta && conectada) esta.tecla(tecla, Conexion.CORTA);
-        }, TRAS_LA_TELE_MS);
+        };
+        interfaz.postDelayed(trasLaTele, TRAS_LA_TELE_MS);
     }
 
     /** Una vez por lugar: dormir el equipo puede dejarlo sin Wi-Fi, y eso hay que saberlo antes. */
@@ -781,14 +798,12 @@ public final class Principal extends Activity {
             acciones.add(() -> avisar(getString(R.string.encender_juntos_detalle)));
             textos.add(getString(R.string.quitar_infrarrojo, l.marca));
             acciones.add(() -> {
-                l.mando = null;
-                l.marca = null;
+                l.quitarInfrarrojo();
                 usar(l);
             });
             textos.add(getString(R.string.quitar_wifi, l.tele.nombre));
             acciones.add(() -> {
-                l.tele = null;
-                l.bt = null;
+                l.quitarTele();
                 usar(l);
             });
         }

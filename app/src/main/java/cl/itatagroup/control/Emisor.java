@@ -36,10 +36,11 @@ final class Emisor {
      *
      * @param repetida viene de mantener apretado: si el emisor está ocupado se descarta, para que al soltar no queden envíos en
      *                 cola. Los toques sueltos sí esperan su turno.
+     * @return false si había demasiado en espera y no se va a emitir
      */
-    void pulsar(Senal s, boolean firme, boolean repetida) {
-        if (pendientes.get() >= (repetida ? 1 : EN_COLA)) return;
-        if (hilo.isShutdown()) return; // la pantalla se cerró con el botón apretado
+    boolean pulsar(Senal s, boolean firme, boolean repetida) {
+        if (pendientes.get() >= (repetida ? 1 : EN_COLA)) return false;
+        if (hilo.isShutdown()) return false; // la pantalla se cerró con el botón apretado
         int[] patron = s.pulsacion(vuelta++, firme);
         pendientes.incrementAndGet();
         hilo.execute(() -> {
@@ -52,6 +53,7 @@ final class Emisor {
                 pendientes.decrementAndGet();
             }
         });
+        return true;
     }
 
     void cerrar() {

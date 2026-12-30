@@ -107,7 +107,7 @@ final class ControlBt {
 
     void cerrar() {
         interfaz.removeCallbacksAndMessages(null);
-        if (hid != null && registrado) {
+        if (hid != null) { // aunque Android todavía no confirme el registro: si queda pedido, rechaza el siguiente
             try {
                 if (conectado) hid.disconnect(equipo);
                 hid.unregisterApp();
