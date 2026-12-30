@@ -77,7 +77,9 @@ function codigo(s) {
     mensajes.at(-1).push(x); // la pausa va al comienzo del mensaje que sigue
   });
   const conocido = leerRc5(mensajes[0]) ?? leerNec(mensajes[0]);
-  if (conocido) return conocido;
+  // Pioneer manda dos mensajes NEC distintos por botón: ahí hacen falta los dos.
+  const otros = mensajes.slice(1).some((m) => m.length > 8 && m.length >= mensajes[0].length && leerNec(m.slice(1)) !== leerNec(mensajes[0]));
+  if (conocido && !(conocido.startsWith("NEC") && otros)) return conocido;
   // Quien grabó pudo mantener apretado: quedan hasta tres mensajes, enteros. Hay protocolos que alternan dos distintos.
   const quedan = [];
   let total = 0;

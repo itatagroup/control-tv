@@ -64,7 +64,8 @@ final class ControlBt {
     }
 
     static boolean hay(Context c) {
-        return Build.VERSION.SDK_INT >= 28 && c.getPackageManager().hasSystemFeature(PackageManager.FEATURE_BLUETOOTH);
+        return Build.VERSION.SDK_INT >= 28 && c.getPackageManager().hasSystemFeature(PackageManager.FEATURE_BLUETOOTH)
+                && c.getPackageManager().hasSystemFeature(PackageManager.FEATURE_COMPANION_DEVICE_SETUP);
     }
 
     static boolean permitido(Context c) {
@@ -105,23 +106,28 @@ final class ControlBt {
     }
 
     void cerrar() {
-        apertura++;
         interfaz.removeCallbacksAndMessages(null);
-        BluetoothHidDevice h = hid;
-        BluetoothDevice d = equipo;
-        boolean estaba = conectado;
-        equipo = null;
-        hid = null;
-        pidiendoServicio = registrado = conectado = emparejando = false;
-        ultimaConexion = 0;
-        if (h == null) return;
-        try {
-            if (estaba) h.disconnect(d);
-            h.unregisterApp();
-        } catch (RuntimeException e) { // quitaron el permiso o se apagó el Bluetooth
-            Log.w("ControlTV", "Al cerrar el Bluetooth", e);
+        if (hid != null && registrado) {
+            try {
+                if (conectado) hid.disconnect(equipo);
+                hid.unregisterApp();
+            } catch (RuntimeException e) { // quitaron el permiso o se apagó el Bluetooth
+                Log.w("ControlTV", "Al cerrar el Bluetooth", e);
+            }
         }
-        adaptador.closeProfileProxy(BluetoothProfile.HID_DEVICE, h);
+        soltarServicio();
+        equipo = null;
+        conectado = emparejando = false;
+        ultimaConexion = 0;
+    }
+
+    /** Lo que avise el servicio soltado se ignora. Android no avisa siempre que apagan el Bluetooth: por eso se llama también al verlo. */
+    private void soltarServicio() {
+        apertura++;
+        BluetoothHidDevice h = hid;
+        hid = null;
+        pidiendoServicio = registrado = false;
+        if (h != null) adaptador.closeProfileProxy(BluetoothProfile.HID_DEVICE, h);
     }
 
     private void revisar() {
@@ -132,7 +138,12 @@ final class ControlBt {
             return;
         }
         try {
-            if (permitido(contexto) && encendido()) avanzar();
+            if (permitido(contexto) && encendido()) {
+                avanzar();
+            } else {
+                soltarServicio();
+                cambiar(false);
+            }
         } catch (RuntimeException e) { // el permiso o el Bluetooth pueden irse entre la pregunta y el uso
             Log.w("ControlTV", "Bluetooth", e);
         }
@@ -178,8 +189,7 @@ final class ControlBt {
 
             @Override public void onServiceDisconnected(int perfil) {
                 if (esta != apertura) return;
-                hid = null; // se apagó el Bluetooth: se vuelve a pedir cuando esté
-                pidiendoServicio = registrado = false;
+                soltarServicio(); // se vuelve a pedir en la próxima vuelta
                 cambiar(false);
             }
         }, BluetoothProfile.HID_DEVICE);

@@ -57,6 +57,10 @@ public final class Principal extends Activity {
     private ControlBt bluetooth;
     /** El lugar al que se le está agregando el Bluetooth, mientras Android pregunta. */
     private Lugares.Lugar agregandoBt;
+    /** Android está buscando equipos y todavía no muestra la lista. */
+    private boolean buscandoBt;
+    /** Cambia en cada búsqueda: los avisos de una anterior se descartan. */
+    private int busquedaBt;
     private final Runnable abrirBluetooth = this::abrirBluetooth;
     private Buscador buscador;
     private Conexion conexion;
@@ -115,8 +119,9 @@ public final class Principal extends Activity {
         asistente.parar();
         buscador.parar();
         desconectar();
-        if (agregandoBt != null && bluetooth.equipo() != null) { // a medio emparejar: no sigue en segundo plano
+        if (agregandoBt != null && (buscandoBt || bluetooth.equipo() != null)) { // no sigue en segundo plano
             agregandoBt = null;
+            buscandoBt = false;
             if (dialogo != null) dialogo.dismiss();
         }
         cerrarBluetooth();
@@ -214,10 +219,12 @@ public final class Principal extends Activity {
     // --- Bluetooth, mientras no hay Wi-Fi ---
 
     private boolean porBluetooth() {
-        return bluetooth != null && bluetooth.conectado();
+        Lugares.Lugar l = lugares.actual();
+        return bluetooth != null && bluetooth.conectado() && l != null && l.bt != null && l.bt.equals(bluetooth.equipo());
     }
 
     private int textoSinWifi(Lugares.Lugar l) {
+        if (bluetooth != null && l.bt != null && !ControlBt.permitido(this)) return R.string.sin_permiso_bt;
         return porBluetooth() ? R.string.por_bluetooth : l.mando == null ? R.string.sin_conexion : R.string.solo_infrarrojo;
     }
 
@@ -279,11 +286,17 @@ public final class Principal extends Activity {
     /** El buscador de Android no exige permiso de ubicación ni de búsqueda: la app solo ve el equipo elegido. */
     private void elegirBluetooth() {
         mostrar(new AlertDialog.Builder(this).setMessage(R.string.buscando_bt).setCancelable(false)
-                .setNegativeButton(R.string.cancelar, (d, i) -> agregandoBt = null));
+                .setNegativeButton(R.string.cancelar, (d, i) -> {
+                    agregandoBt = null;
+                    buscandoBt = false;
+                }));
+        int esta = ++busquedaBt;
+        buscandoBt = true;
         AssociationRequest pedido = new AssociationRequest.Builder().addDeviceFilter(new BluetoothDeviceFilter.Builder().build()).build();
         getSystemService(CompanionDeviceManager.class).associate(pedido, new CompanionDeviceManager.Callback() {
             @Override public void onDeviceFound(IntentSender cuadro) {
-                if (agregandoBt == null || !visible) return;
+                if (esta != busquedaBt || !buscandoBt) return;
+                buscandoBt = false;
                 if (dialogo != null) dialogo.dismiss();
                 try {
                     startIntentSenderForResult(cuadro, PEDIDO_EQUIPO, null, 0, 0, 0);
@@ -293,13 +306,15 @@ public final class Principal extends Activity {
             }
 
             @Override public void onFailure(CharSequence motivo) {
-                if (agregandoBt != null) noSeAgrego(R.string.bluetooth_fallo);
+                // Con la lista ya abierta, cancelar también llega acá.
+                if (esta == busquedaBt && buscandoBt) noSeAgrego(R.string.bluetooth_fallo);
             }
         }, interfaz);
     }
 
     private void noSeAgrego(int porque) {
         agregandoBt = null;
+        buscandoBt = false;
         avisar(getString(porque));
     }
 
@@ -311,7 +326,10 @@ public final class Principal extends Activity {
 
     @Override protected void onActivityResult(int pedido, int resultado, Intent datos) {
         super.onActivityResult(pedido, resultado, datos);
-        if (agregandoBt == null) return;
+        if (agregandoBt == null) { // Android rehízo la pantalla con la lista abierta: ya no se sabe para qué lugar era
+            if (pedido == PEDIDO_EQUIPO && resultado == RESULT_OK) avisar(getString(R.string.bluetooth_fallo));
+            return;
+        }
         if (pedido == PEDIDO_ENCENDER) {
             if (resultado == RESULT_OK) agregarBluetooth(agregandoBt);
             else noSeAgrego(R.string.bluetooth_apagado);
@@ -553,16 +571,43 @@ public final class Principal extends Activity {
         elegir(b, R.string.elegir_lugar, null, true);
     }
 
+    /** Quien empareja un equipo suele tener la tele al frente: es el momento de mostrar que también se puede manejar. */
+    private void ofrecerTele(Lugares.Lugar l) {
+        if (!emisor.hay() || l.mando != null) return;
+        mostrar(new AlertDialog.Builder(this).setMessage(getString(R.string.ofrecer_tele, l.nombre))
+                .setNegativeButton(R.string.ahora_no, null).setPositiveButton(R.string.sumar_tele, (d, i) -> ponerInfrarrojo(l)));
+    }
+
+    /** Todo lo que se puede sumar: primero al lugar en uso, después otro lugar. */
     private void agregar() {
-        if (!emisor.hay()) {
-            elegirEquipo(null);
+        List<String> textos = new ArrayList<>();
+        List<Runnable> acciones = new ArrayList<>();
+        Lugares.Lugar l = lugares.actual();
+        if (l != null && l.mando == null && emisor.hay()) {
+            textos.add(getString(R.string.sumar_infrarrojo, l.nombre));
+            acciones.add(() -> ponerInfrarrojo(l));
+        }
+        if (l != null && l.tele == null) {
+            textos.add(getString(R.string.sumar_wifi, l.nombre));
+            acciones.add(() -> elegirEquipo(l));
+        }
+        if (l != null && l.tele != null && l.bt == null && bluetooth != null) {
+            textos.add(getString(R.string.sumar_bluetooth, l.nombre));
+            acciones.add(() -> mostrar(new AlertDialog.Builder(this).setTitle(R.string.bluetooth_titulo).setMessage(R.string.bluetooth_detalle)
+                    .setNegativeButton(R.string.cancelar, null).setPositiveButton(R.string.seguir, (d, i) -> agregarBluetooth(l))));
+        }
+        textos.add(getString(l == null ? R.string.agregar_wifi : R.string.otro_wifi));
+        acciones.add(() -> elegirEquipo(null));
+        if (emisor.hay()) {
+            textos.add(getString(l == null ? R.string.agregar_infrarrojo : R.string.otro_infrarrojo));
+            acciones.add(() -> ponerInfrarrojo(null));
+        }
+        if (acciones.size() == 1) {
+            acciones.get(0).run();
             return;
         }
         mostrar(new AlertDialog.Builder(this).setTitle(R.string.agregar)
-                .setItems(new String[] {getString(R.string.agregar_wifi), getString(R.string.agregar_infrarrojo)}, (d, i) -> {
-                    if (i == 0) elegirEquipo(null);
-                    else ponerInfrarrojo(null);
-                }).setNegativeButton(R.string.cancelar, null));
+                .setItems(textos.toArray(new String[0]), (d, i) -> acciones.get(i).run()).setNegativeButton(R.string.cancelar, null));
     }
 
     /** @param destino el lugar que recibe el equipo, o null para uno nuevo */
@@ -641,22 +686,13 @@ public final class Principal extends Activity {
         List<Runnable> acciones = new ArrayList<>();
         textos.add(getString(R.string.cambiar_nombre));
         acciones.add(() -> cambiarNombre(l));
-        if (emisor.hay()) {
-            textos.add(l.mando == null ? getString(R.string.agregar_infrarrojo) : getString(R.string.cambiar_infrarrojo, l.marca));
+        if (l.mando != null) {
+            textos.add(getString(R.string.cambiar_infrarrojo, l.marca));
             acciones.add(() -> ponerInfrarrojo(l));
         }
-        if (l.tele == null) {
-            textos.add(getString(R.string.agregar_wifi));
-            acciones.add(() -> elegirEquipo(l));
-        }
-        if (l.tele != null && bluetooth != null) {
-            textos.add(getString(l.bt == null ? R.string.agregar_bluetooth : R.string.quitar_bluetooth));
+        if (l.bt != null) {
+            textos.add(getString(R.string.quitar_bluetooth));
             acciones.add(() -> {
-                if (l.bt == null) {
-                    mostrar(new AlertDialog.Builder(this).setTitle(R.string.agregar_bluetooth).setMessage(R.string.bluetooth_detalle)
-                            .setNegativeButton(R.string.cancelar, null).setPositiveButton(R.string.seguir, (d, i) -> agregarBluetooth(l)));
-                    return;
-                }
                 l.bt = null;
                 usar(l);
             });
@@ -737,6 +773,7 @@ public final class Principal extends Activity {
     private void emparejar(Lugares.Lugar destino, Lugares.Tele t) {
         cancelarEmparejamiento();
         desconectar();
+        cerrarBluetooth();
         emparejando = true;
         estado.setText(R.string.emparejando);
         final int este = ++intento;
@@ -782,6 +819,7 @@ public final class Principal extends Activity {
                         rechazos = 0;
                         lugares.ponerTele(destino, new Lugares.Tele(t.nombre, t.ip, huella), t.huella);
                         conectar();
+                        if (t.huella == null) ofrecerTele(lugares.actual());
                     });
                 } catch (Emparejador.CodigoIncorrecto x) {
                     interfaz.post(() -> {

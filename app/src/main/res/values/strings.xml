@@ -52,6 +52,14 @@
   <string name="agregar">Agregar</string>
   <string name="agregar_wifi">Android TV o Google TV, por Wi-Fi</string>
   <string name="agregar_infrarrojo">Cualquier tele, por infrarrojo</string>
+  <string name="sumar_infrarrojo">La tele de «%1$s», por infrarrojo</string>
+  <string name="sumar_wifi">Un Android TV o Google TV a «%1$s», por Wi-Fi</string>
+  <string name="sumar_bluetooth">Bluetooth en «%1$s», por si falla el Wi-Fi</string>
+  <string name="otro_wifi">Otro lugar, con Android TV o Google TV</string>
+  <string name="otro_infrarrojo">Otro lugar, con una tele por infrarrojo</string>
+  <string name="ofrecer_tele">«%1$s» quedó emparejada. Si está conectada a una tele, puede sumarla por infrarrojo: así este control también la enciende, le cambia el volumen y la entrada.</string>
+  <string name="sumar_tele">Sumar la tele</string>
+  <string name="ahora_no">Ahora no</string>
   <string name="elegir_equipo">Elegir equipo</string>
   <string name="mover_desde">Se mueve desde «%1$s»</string>
   <string name="nuevo">Nuevo · %1$s</string>
@@ -78,8 +86,9 @@
   <string name="sin_boton">El control de esta tele no tiene ese botón</string>
   <!-- Bluetooth -->
   <string name="por_bluetooth">Conectada por Bluetooth</string>
+  <string name="sin_permiso_bt">Sin Wi-Fi y sin permiso de Bluetooth</string>
   <string name="pide_wifi">Eso solo funciona por Wi-Fi</string>
-  <string name="agregar_bluetooth">Usar Bluetooth cuando no haya Wi-Fi</string>
+  <string name="bluetooth_titulo">Usar Bluetooth cuando no haya Wi-Fi</string>
   <string name="quitar_bluetooth">Dejar de usar Bluetooth</string>
   <string name="bluetooth_detalle">Si el Wi-Fi falla, las flechas, OK, el volumen y la reproducción seguirán funcionando por Bluetooth.\n\nDeje el equipo encendido y cerca. En el paso siguiente, elíjalo en la lista por su nombre.</string>
   <string name="buscando_bt">Buscando equipos cerca…</string>
@@ -122,7 +131,6 @@
   <string name="al_dia">Control TV está al día. Versión instalada: %1$s.</string>
   <string name="no_se_pudo_comprobar">No se pudo comprobar si hay una versión nueva. Revise la conexión a internet y pruebe más tarde.</string>
   <string name="hay_version">Versión %1$s disponible</string>
-  <string name="ahora_no">Ahora no</string>
   <string name="actualizar">Actualizar</string>
   <string name="descargando">Descargando la versión %1$s… %2$d %%</string>
   <string name="descarga_fallida">No se pudo descargar la actualización. Pruebe más tarde.</string>
