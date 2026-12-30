@@ -20,7 +20,8 @@ Todo va por TLS con certificado de cliente; cada mensaje es protobuf precedido d
 - Un enlace que la tele no sabe abrir **corta la conexión** (`market://` en el Mi TV Stick). Por eso solo hay
   botones para enlaces probados; una app sin enlaces propios se abre desde el inicio de la tele.
 - El Mi TV Stick **corta el Wi-Fi al apagarse** (visto el 29/12/2026): los tres puertos se cierran y no responde a
-  Wake-on-LAN. Solo vuelve desenchufándolo. Por eso apagar pide confirmación.
+  Wake-on-LAN. Vuelve desenchufándolo o, con CEC activado en el stick, al encender la tele (comprobado el 30/12/2026 con una
+  Sony: `docs/plan-control-universal.md`, H0). Por eso apagar pide confirmación.
   Lo mismo pasa si se duerme solo: ese equipo trae `secure sleep_timeout` en 1800000 (30 minutos).
   Se evita con `adb shell settings put secure sleep_timeout -1`; se revierte con el valor anterior.
 - YouTube usa su teclado en pantalla y no recibe texto: se le abre la búsqueda por enlace.

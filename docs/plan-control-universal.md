@@ -3,7 +3,7 @@
 Pedido (30/12/2026): que la app controle más cosas y no solo por Wi-Fi; encender la tele o el stick con el infrarrojo del
 teléfono, y usar también Bluetooth. «La idea es un control universal».
 
-Estado: **plan escrito, nada construido**. Sigue H0.
+Estado: **H0 hecho el 30/12/2026** (falta la Philips, que está en otra pieza). Sigue H1. Nada construido en la app.
 
 ## Decisiones (30/12/2026)
 
@@ -23,7 +23,7 @@ Estado: **plan escrito, nada construido**. Sigue H0.
 | La Philips tiene receptor infrarrojo | Aparece en su lista de entradas | Se maneja por infrarrojo |
 | El stick va en una tele Sony, con CEC apagado en el stick | Datos HDMI y ajustes del stick | Encender la Sony no despierta hoy al stick |
 | El Mi TV Stick carga un controlador infrarrojo con dos tablas `xiaomi-ir` | `/sys/class/remote/amremote` | **No prueba que tenga receptor**: el mismo programa sirve a otros equipos |
-| El stick no recibió «bajar volumen» con un código Xiaomi | `getevent` sin eventos, volumen igual | **No concluye**: no se sabe si el teléfono apuntaba, y el código puede ser otro |
+| El stick no recibió «bajar volumen» con un código Xiaomi | `getevent` sin eventos, volumen igual | No concluía; H0 confirmó que no recibe infrarrojo |
 
 Límites de Android: el teléfono emite infrarrojo pero **no lo recibe**, así que la app no puede copiar un control. El
 infrarrojo no confirma nada: la app no sabe si la tele está encendida. El control Bluetooth funciona solo con la app en
@@ -35,9 +35,9 @@ pantalla, desde Android 9, y hay teléfonos que no lo permiten.
 
 | Botón | Va a | Vía |
 |---|---|---|
-| Encender | Tele y stick | Infrarrojo; el stick, por la vía que gane en H0 |
+| Encender | Tele y stick | Infrarrojo a la tele; ella despierta al stick por HDMI (CEC) |
 | Volumen, silencio, entrada | Tele | Infrarrojo; si no hay, Wi-Fi del stick como hoy |
-| Flechas, OK, atrás, inicio, reproducción | Stick | Wi-Fi; si se corta, Bluetooth |
+| Flechas, OK, atrás, inicio, reproducción | Stick | Wi-Fi; si se corta, Bluetooth, o infrarrojo a través de la tele |
 | Texto y abrir apps | Stick | Solo Wi-Fi |
 
 - Las teles ya emparejadas pasan solas a ser un lugar cada una: no se vuelve a emparejar. Un teléfono sin infrarrojo ve la
@@ -56,20 +56,34 @@ pantalla, desde Android 9, y hay teléfonos que no lo permiten.
 
 Cada uno pasa su propio control de calidad antes de empezar el siguiente.
 
-### H0 — Probar las vías con aparatos reales
+### H0 — Probar las vías con aparatos reales (HECHO el 30/12/2026, sin la Philips)
 
-Programa mínimo de prueba, fuera de la app publicada. El teléfono por USB y apuntando; alguien junto a la tele.
+| Aparato | Vía | Resultado |
+|---|---|---|
+| Sony | Infrarrojo: volumen (SIRC 12 bits, dirección 1, órdenes 18 y 19) | **Sí** |
+| Sony | Infrarrojo: encendido que alterna (orden 21) | **Sí**, apaga y enciende |
+| Sony | Infrarrojo: encender y apagar por separado (46 y 47) | Sin respuesta en un intento, pero sin comprobar la puntería: repetir en H1 |
+| Stick | Infrarrojo directo | **No**: doce ráfagas a 5 cm y el contador de su receptor siguió en 0 |
+| Stick despierto | Bluetooth clásico, el teléfono como teclado y control | **Sí**: flechas y volumen llegaron |
+| Stick dormido | Bluetooth clásico | **No** lo despierta: OK, encendido y reconectar, sin respuesta |
+| Stick dormido | Encender la Sony, CEC apagado en el stick | **No** |
+| Stick dormido | Encender la Sony, CEC activado en el stick | **Sí, 2 de 2**: volvió al Wi-Fi en 16 y 10 segundos, sin reiniciarse |
+| Stick despierto | Flechas infrarrojas a la Sony, que las pasa por CEC | **Sí**, las cuatro direcciones |
+| Philips | Infrarrojo | **Pendiente**: está en otra pieza |
 
-1. Sony: volumen, y después encender y apagar.
-2. Philips: lo mismo.
-3. Stick **encendido**: códigos Xiaomi publicados, apuntando de cerca y por todos sus lados, mirando `getevent`.
-4. Stick encendido: emparejar el teléfono como control Bluetooth y mover las flechas.
-5. Stick **dormido**, al final: despertarlo por infrarrojo, por Bluetooth y encendiendo la tele con CEC activado. Cada
-   intento fallido obliga a **desenchufarlo**, así que se hace solo con alguien al lado.
+**Vía elegida para encender el stick: infrarrojo a la tele y CEC.** El stick necesita `hdmi_control_enabled` en 1 (venía en 0):
+`adb shell settings put global hdmi_control_enabled 1`; se revierte con 0. Quien use la app lo activa en los ajustes del
+stick, y la tele tiene que admitir CEC: la app debe explicarlo al armar el lugar.
 
-**Hecho**: una tabla en este documento con sí o no por aparato y vía, y la vía elegida para encender el stick.
-**Si ninguna despierta al stick**: se deja sin dormir, como está hoy, y «Encender» prende solo la tele.
-**No incluye**: pantallas.
+Lo que cambia para los hitos siguientes:
+
+- **La puntería importa**: con la Sony, el mismo código falló y funcionó según la posición del teléfono. Al agregar una tele, la
+  app manda primero volumen repetido para encontrar la posición, y solo después prueba el encendido. Un «no reaccionó» no
+  descarta el código a la primera.
+- Apagar la Sony **no durmió** al stick: hubo que dormirlo aparte.
+- El Bluetooth pide aceptar el permiso en el teléfono y el emparejamiento en los dos equipos. Como la tele ya pasa las
+  flechas por CEC, en H3 hay que decidir si todavía vale la pena.
+- Sin probar: volver tras varias horas dormido, y Bluetooth de bajo consumo, que es el que usa el control original.
 
 ### H1 — Motor infrarrojo y códigos
 
@@ -89,7 +103,7 @@ sigue respondiendo por infrarrojo); marca sin código que sirva; borrar un apara
 
 ### H3 — Bluetooth y encender el stick
 
-Se ajusta a lo que diga H0; si Bluetooth no sirve con el stick, queda solo la vía que haya ganado.
+Según H0: encender va por infrarrojo a la tele y CEC. Bluetooth sirve con el stick despierto, no para despertarlo.
 **Hecho**: con el Wi-Fi del teléfono apagado las flechas siguen funcionando, y «Encender» deja tele y stick listos.
 **Control de calidad**: permiso negado, Bluetooth apagado, salir de la app y volver, otro teléfono ya emparejado, cambio de vía a
 mitad de uso.
