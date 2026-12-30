@@ -54,6 +54,7 @@ final class Enlace {
         try {
             identidad = lugares.identidad(); // ya existe: se creó al emparejar
         } catch (GeneralSecurityException e) {
+            rechazada = true; // para que se vuelva a intentar al elegirlo
             decir(String.valueOf(e.getMessage()));
             return;
         }

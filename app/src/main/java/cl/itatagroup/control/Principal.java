@@ -54,6 +54,7 @@ import cl.itatagroup.control.protocolo.Identidad;
 /** La única pantalla: el control. Los botones dicen qué mandan en su {@code android:tag} del layout. */
 public final class Principal extends Activity {
     private static final int REPETIR_TRAS_MS = 400, REPETIR_CADA_MS = 110, LARGA_TRAS_MS = 500, ESPERAR_WIFI_MS = 3000, TRAS_LA_TELE_MS = 1500, POR_TELE_MS = 400,
+            ESPERA_MS = 250, ESPERAS = 10,
             PEDIDO_PERMISO = 1, PEDIDO_ENCENDER = 2, PEDIDO_EQUIPO = 3;
     private static final String MANIFIESTO = "https://github.com/itatagroup/control-tv/releases/latest/download/version.json";
 
@@ -465,28 +466,35 @@ public final class Principal extends Activity {
         return false;
     }
 
+    /** Dos teles con los mismos códigos reciben las dos la misma señal: mandarla dos veces las encendería y apagaría. */
+    private static void sumar(List<Senal> senales, Senal s) {
+        for (Senal otra : senales) if (otra.toString().equals(s.toString())) return;
+        senales.add(s);
+    }
+
     private boolean llega(Lugares.Aparato a, int codigo) {
         if (a.mando != null) return a.mando.senal(codigo) != null;
         return conectada(a) || a == equipo && porBluetooth() && ControlBt.sabe(codigo);
     }
 
     /**
-     * @param repetida viene de mantener apretado: si no se puede, no se avisa de nuevo
+     * @param repetida viene de mantener apretado
+     * @param avisar   decir por qué si no se puede
      * @return false si no le llegó a nadie
      */
-    private boolean enviar(int codigo, boolean repetida) {
+    private boolean enviar(int codigo, boolean repetida, boolean avisar) {
         List<Lugares.Aparato> cuales = destinos(codigo);
         List<Senal> senales = new ArrayList<>();
         boolean llego = false;
         for (Lugares.Aparato a : cuales) {
             if (!llega(a, codigo)) continue;
             llego = true;
-            if (a.mando != null) senales.add(a.mando.senal(codigo));
+            if (a.mando != null) sumar(senales, a.mando.senal(codigo));
             else if (conectada(a)) enlaces.get(a).tecla(codigo);
             else bluetooth.tecla(codigo);
         }
         if (!senales.isEmpty()) emisor.pulsar(senales, false, repetida);
-        if (llego || repetida) return llego;
+        if (llego || !avisar) return llego;
         for (Lugares.Aparato a : cuales) {
             if (a.tele == null) continue;
             hayConexion(a); // dice por qué no
@@ -508,7 +516,7 @@ public final class Principal extends Activity {
             private final Runnable alMantener = new Runnable() {
                 @Override public void run() {
                     if (repite) {
-                        if (enviar(codigo, true)) interfaz.postDelayed(this, REPETIR_CADA_MS);
+                        if (enviar(codigo, true, false)) interfaz.postDelayed(this, REPETIR_CADA_MS);
                         return;
                     }
                     List<Lugares.Aparato> cuales = destinos(codigo);
@@ -557,7 +565,7 @@ public final class Principal extends Activity {
     }
 
     private void corta(int codigo) {
-        enviar(codigo, false);
+        enviar(codigo, false, true);
     }
 
     private void avisarCorto(int texto) {
@@ -586,10 +594,21 @@ public final class Principal extends Activity {
         Lugares.Aparato a = l.elegido();
         if (a == null) {
             if (l.preguntado || losQueSeApagan(l.aparatos).isEmpty()) encenderOApagarJuntos(losQueSeApagan(l.encendido()));
-            else elegirEncendido(l, R.string.encendido_detalle, this::encenderOApagar);
+            else elegirEncendido(l, R.string.encendido_detalle, () -> encenderAlConectar(l, ESPERAS));
         } else if (a.tele != null) encenderOApagarEquipos(Collections.singletonList(a));
         else if (a.mando.senal(Mando.ENCENDER) == null) avisarCorto(R.string.sin_boton);
         else emisor.pulsar(a.mando.senal(Mando.ENCENDER), true, false);
+    }
+
+    /** Lo recién marcado puede estar conectándose todavía: se le da un rato para que no se quede sin la orden. */
+    private void encenderAlConectar(Lugares.Lugar l, int faltan) {
+        if (!visible || l != lugares.actual() || l.elegido() != null) return;
+        for (Lugares.Aparato a : l.encendido()) {
+            if (faltan == 0 || a.tele == null || conectada(a) || a == equipo && porBluetooth()) continue;
+            interfaz.postDelayed(() -> encenderAlConectar(l, faltan - 1), ESPERA_MS);
+            return;
+        }
+        encenderOApagar();
     }
 
     private static List<Lugares.Aparato> losQueSeApagan(List<Lugares.Aparato> cuales) {
@@ -607,7 +626,7 @@ public final class Principal extends Activity {
         List<Lugares.Aparato> equipos = new ArrayList<>();
         for (Lugares.Aparato a : cuales) {
             if (a.tele != null) equipos.add(a);
-            else senales.add(a.mando.senal(Mando.ENCENDER));
+            else sumar(senales, a.mando.senal(Mando.ENCENDER));
         }
         if (senales.isEmpty()) {
             if (equipos.isEmpty()) avisarCorto(R.string.sin_boton);
@@ -661,8 +680,9 @@ public final class Principal extends Activity {
                 .setMessage(lugares.actual().tele() == null ? R.string.apagar_detalle : R.string.apagar_detalle_con_tele)
                 .setNegativeButton(R.string.cancelar, null)
                 .setPositiveButton(R.string.apagar, (d, i) -> {
-                    if (uno && !hayConexion(cuales.get(0))) return;
-                    for (Enlace e : conWifi) e.tecla(uno ? KeyEvent.KEYCODE_POWER : KeyEvent.KEYCODE_SLEEP);
+                    List<Enlace> ahora = conectados(cuales); // con el cuadro abierto pudo cortarse o abrirse de nuevo
+                    if (ahora.isEmpty()) hayConexion(cuales.get(0));
+                    for (Enlace e : ahora) e.tecla(uno ? KeyEvent.KEYCODE_POWER : KeyEvent.KEYCODE_SLEEP);
                 }));
     }
 
@@ -695,7 +715,7 @@ public final class Principal extends Activity {
     /** Los botones de volumen del teléfono mueven el de la tele. */
     @Override public boolean onKeyDown(int codigo, KeyEvent e) {
         if (codigo == KeyEvent.KEYCODE_VOLUME_UP || codigo == KeyEvent.KEYCODE_VOLUME_DOWN) {
-            if (enviar(codigo, true)) return true; // si no le llega a nadie, mueve el del teléfono
+            if (enviar(codigo, e.getRepeatCount() > 0, false)) return true; // si no le llega a nadie, mueve el del teléfono
         }
         return super.onKeyDown(codigo, e);
     }
@@ -870,7 +890,7 @@ public final class Principal extends Activity {
         acciones.add(() -> mostrar(new AlertDialog.Builder(this).setTitle(getString(R.string.borrar_titulo, l.nombre))
                 .setMessage(R.string.borrar_detalle).setNegativeButton(R.string.cancelar, null)
                 .setPositiveButton(R.string.borrar_lugar, (d, i) -> {
-                                lugares.borrar(l);
+                    lugares.borrar(l);
                     conectar();
                     if (lugares.actual() == null) elegirLugar();
                 })));

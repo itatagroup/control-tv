@@ -158,7 +158,7 @@ un tercer aparato obliga a crear otro lugar.
 ### H5 — Varios aparatos con nombre propio (HECHO el 30/12/2026, en la 0.4.0)
 
 Dos rondas de control de calidad en el emulador, con dos equipos por Wi-Fi y el infrarrojo falsos, sin nada que bloquee ni moleste. Sin
-probar en aparatos reales. «Juntos» usa la primera tele y el primer equipo de la fila; se cambian con «Poner antes de…». Un aparato se
+probar en aparatos reales. Un aparato se
 puede mover a otro lugar sin emparejar ni repetir la guía.
 
 Un lugar guarda una lista de aparatos, cada uno por infrarrojo o por Wi-Fi (con su Bluetooth de respaldo). La fila muestra «Juntos» y los

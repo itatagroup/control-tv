@@ -127,8 +127,9 @@ final class Lugares {
             preguntado = true;
         }
 
-        /** En «Juntos», la tele a la que se le cambian la entrada y los canales: de preferencia una que ya participe. Null si no hay. */
+        /** En «Juntos», la tele a la que se le cambian la entrada y los canales: la de las flechas o, si no, la primera que participe. Null si no hay. */
         Aparato tele() {
+            if (flechas().mando != null && !flechas().barra) return flechas();
             for (Aparato a : aparatos) if (a.mando != null && !a.barra && juntos().contains(a)) return a;
             return primeraTele();
         }
@@ -175,7 +176,7 @@ final class Lugares {
             }
         }
 
-        /** Solo cambia el orden en que se ven: el reparto de «Juntos», que por omisión depende de él, queda fijo. */
+        /** Cambia el orden en que se ven. Las flechas y el volumen de «Juntos», que por omisión dependen de él, quedan fijos. */
         void adelantar(Aparato a) {
             int i = aparatos.indexOf(a);
             if (i < 1) return;
