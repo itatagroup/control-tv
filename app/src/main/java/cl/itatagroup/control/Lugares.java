@@ -10,6 +10,7 @@ import org.json.JSONObject;
 
 import java.security.GeneralSecurityException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import cl.itatagroup.control.infrarrojo.Mando;
@@ -17,8 +18,9 @@ import cl.itatagroup.control.protocolo.Identidad;
 
 /** Los lugares (el primero es el que se está usando) y la identidad de este teléfono. */
 final class Lugares {
-    /** Un equipo con Android TV que se maneja por Wi-Fi. */
+    /** Cómo encontrar y reconocer un equipo con Android TV en el Wi-Fi. */
     static final class Tele {
+        /** El que anuncia en la red: sirve para encontrarlo cuando cambia de IP. No es el que se muestra. */
         final String nombre;
         String ip;
         /** Null mientras no está emparejada. */
@@ -31,48 +33,108 @@ final class Lugares {
         }
     }
 
-    /** A quién le hablan los botones, en un lugar con tele y equipo. */
-    static final int JUNTOS = 0, TELE = 1, EQUIPO = 2;
-
-    /** Lo que se maneja junto en una pantalla: un equipo por Wi-Fi, una tele por infrarrojo, o los dos. */
-    static final class Lugar {
+    /** Algo que se maneja: un equipo por Wi-Fi (con {@code tele}) o una tele por infrarrojo (con {@code marca} y {@code mando}). */
+    static final class Aparato {
         String nombre;
-        /** Null si no hay equipo por Wi-Fi. */
         Tele tele;
         /** Dirección Bluetooth de ese mismo equipo, para cuando no hay Wi-Fi; null si no se agregó. */
         String bt;
-        /** Marca y códigos de la tele por infrarrojo; los dos null si no hay. */
         String marca;
         Mando mando;
-        /** JUNTOS, TELE o EQUIPO. Solo cuenta si hay los dos. */
-        int destino = JUNTOS;
-        /** En JUNTOS, de quién es el volumen: TELE, EQUIPO o, con JUNTOS, los dos. */
+
+        private boolean es(Tele t, String huellaAnterior) {
+            return tele != null && (tele.huella.equals(t.huella) || tele.huella.equals(huellaAnterior)
+                    || tele.nombre.equals(t.nombre) && tele.ip.equals(t.ip));
+        }
+    }
+
+    /** De quién es el volumen, o el encendido, en «Juntos». */
+    static final int JUNTOS = 0, TELE = 1, EQUIPO = 2;
+
+    /** Los aparatos que se manejan en una misma pantalla, en el orden en que se muestran. */
+    static final class Lugar {
+        String nombre;
+        final List<Aparato> aparatos = new ArrayList<>();
+        /** A quién le hablan los botones; null es «Juntos» o, si no se puede, el primero. */
+        private Aparato elegido;
+        /** En «Juntos»: TELE, EQUIPO o JUNTOS. */
         int volumen = TELE;
-        /** En JUNTOS, qué encienden y apagan: TELE o JUNTOS. Null mientras no se ha preguntado. */
+        /** En «Juntos», qué encienden y apagan: TELE o JUNTOS. Null mientras no se ha preguntado. */
         Integer encendido;
 
         Lugar(String nombre) {
             this.nombre = nombre;
         }
 
-        void quitarTele() {
-            tele = null;
-            bt = null;
-            olvidarReparto();
+        /** El primero por Wi-Fi o por infrarrojo, o null. Son los dos que combina «Juntos». */
+        Aparato primero(boolean porWifi) {
+            for (Aparato a : aparatos) if ((a.tele != null) == porWifi) return a;
+            return null;
         }
 
-        void quitarInfrarrojo() {
-            mando = null;
-            marca = null;
-            olvidarReparto();
+        boolean puedeJuntos() {
+            return primero(true) != null && primero(false) != null;
         }
 
-        /** Lo elegido valía para esos dos aparatos: con otro se vuelve a preguntar. */
-        private void olvidarReparto() {
-            destino = JUNTOS;
+        /** Null es «Juntos». */
+        Aparato elegido() {
+            return elegido != null || puedeJuntos() || aparatos.isEmpty() ? elegido : aparatos.get(0);
+        }
+
+        void elegir(Aparato a) {
+            elegido = a;
+        }
+
+        /** La tele por infrarrojo a la que le hablan los botones, o null si no le hablan a ninguna. */
+        Aparato infrarrojo() {
+            Aparato a = elegido();
+            return a == null ? primero(false) : a.mando != null ? a : null;
+        }
+
+        /** El equipo por Wi-Fi al que le hablan los botones, o null si no le hablan a ninguno. */
+        Aparato wifi() {
+            Aparato a = elegido();
+            return a == null ? primero(true) : a.tele != null ? a : null;
+        }
+
+        /** Lo deja elegido, salvo que sea el segundo y con el otro se pueda «Juntos». */
+        void agregar(Aparato a) {
+            a.nombre = libre(a.nombre, nombres(null));
+            cambiar(() -> aparatos.add(a));
+            elegido = aparatos.size() == 2 && puedeJuntos() ? null : a;
+        }
+
+        void quitar(Aparato a) {
+            cambiar(() -> aparatos.remove(a));
+            if (elegido == a) elegido = null;
+        }
+
+        void adelantar(Aparato a) {
+            int i = aparatos.indexOf(a);
+            if (i > 0) cambiar(() -> Collections.swap(aparatos, i, i - 1));
+        }
+
+        /** Lo que se eligió para «Juntos» valía para esos dos: con otros se parte de nuevo. */
+        private void cambiar(Runnable cambio) {
+            Aparato tele = primero(false), equipo = primero(true);
+            cambio.run();
+            if (tele == primero(false) && equipo == primero(true)) return;
             volumen = TELE;
             encendido = null;
         }
+
+        List<String> nombres(Aparato menos) {
+            List<String> r = new ArrayList<>();
+            for (Aparato a : aparatos) if (a != menos) r.add(a.nombre);
+            return r;
+        }
+    }
+
+    /** El nombre, con número si ya está usado. */
+    static String libre(String nombre, List<String> usados) {
+        String n = nombre;
+        for (int i = 2; usados.contains(n); i++) n = nombre + " " + i;
+        return n;
     }
 
     private final SharedPreferences datos;
@@ -88,8 +150,12 @@ final class Lugares {
             // Hasta la 0.2.3 se guardaba una lista de teles: cada una pasa a ser un lugar.
             for (JSONObject o : objetos(datos.getString("lista", "[]"))) {
                 Lugar l = new Lugar(o.optString("nombre"));
-                l.tele = tele(o);
-                if (l.tele != null) lista.add(l);
+                Aparato a = new Aparato();
+                a.tele = red(o);
+                if (a.tele == null) continue;
+                a.nombre = l.nombre;
+                l.aparatos.add(a);
+                lista.add(l);
             }
             guardar();
         }
@@ -98,21 +164,53 @@ final class Lugares {
     private void leer(String guardados) {
         for (JSONObject o : objetos(guardados)) {
             Lugar l = new Lugar(o.optString("nombre"));
-            l.tele = tele(o.optJSONObject("tele"));
-            if (l.tele != null && o.has("bt")) l.bt = o.optString("bt");
-            if (o.has("mando")) {
-                try {
-                    l.mando = Mando.leer(o.optString("mando"));
-                    l.marca = o.optString("marca");
-                } catch (IllegalArgumentException e) {
-                    // Códigos ilegibles: queda sin infrarrojo y se vuelve a agregar.
+            JSONArray aparatos = o.optJSONArray("aparatos");
+            if (aparatos != null) {
+                int elegido = o.optInt("elegido", -1);
+                for (int i = 0; i < aparatos.length(); i++) {
+                    JSONObject x = aparatos.optJSONObject(i);
+                    Aparato a = x == null ? null : x.has("mando") ? tele(x) : equipo(x);
+                    if (a == null) continue;
+                    a.nombre = x.optString("nombre");
+                    l.aparatos.add(a);
+                    if (i == elegido) l.elegido = a;
                 }
+            } else { // 0.3.0: a lo más una tele por infrarrojo y un equipo por Wi-Fi
+                Aparato tele = o.has("mando") ? tele(o) : null, equipo = equipo(o);
+                if (tele != null) l.aparatos.add(tele);
+                if (equipo != null) {
+                    equipo.nombre = libre(equipo.nombre, l.nombres(null));
+                    l.aparatos.add(equipo);
+                }
+                int destino = o.optInt("destino", JUNTOS);
+                l.elegido = destino == TELE ? tele : destino == EQUIPO ? equipo : null;
             }
-            l.destino = o.optInt("destino", JUNTOS);
             l.volumen = o.optInt("volumen", TELE);
             if (o.has("encendido")) l.encendido = o.optInt("encendido");
-            if (l.tele != null || l.mando != null) lista.add(l);
+            if (!l.aparatos.isEmpty()) lista.add(l);
         }
+    }
+
+    /** Null si los códigos son ilegibles: se vuelve a agregar. */
+    private static Aparato tele(JSONObject o) {
+        Aparato a = new Aparato();
+        try {
+            a.mando = Mando.leer(o.optString("mando"));
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+        a.nombre = a.marca = o.optString("marca");
+        return a;
+    }
+
+    /** Null si no hay un equipo emparejado. */
+    private static Aparato equipo(JSONObject o) {
+        Aparato a = new Aparato();
+        a.tele = red(o.optJSONObject("tele"));
+        if (a.tele == null) return null;
+        a.nombre = a.tele.nombre;
+        if (o.has("bt")) a.bt = o.optString("bt");
+        return a;
     }
 
     private static List<JSONObject> objetos(String json) {
@@ -126,7 +224,7 @@ final class Lugares {
         return r;
     }
 
-    private static Tele tele(JSONObject o) {
+    private static Tele red(JSONObject o) {
         if (o == null || o.optString("ip").isEmpty() || o.optString("huella").isEmpty()) return null;
         return new Tele(o.optString("nombre"), o.optString("ip"), o.optString("huella"));
     }
@@ -139,34 +237,47 @@ final class Lugares {
     void usar(Lugar l) {
         lista.remove(l);
         lista.add(0, l);
+        lista.removeIf(x -> x.aparatos.isEmpty()); // se le mudó o quitó lo último
         guardar();
     }
 
     /**
-     * Pone un equipo emparejado en un lugar y lo deja en uso.
+     * Pone un equipo emparejado en un lugar y deja ese lugar en uso. Si ya estaba, se renueva; si estaba en otro lugar, se muda.
      *
-     * @param destino        null para un lugar nuevo, salvo que alguno ya tenga ese equipo: entonces se renueva ahí
+     * @param destino        null para dejarlo donde esté o, si es nuevo, en un lugar nuevo
      * @param huellaAnterior la que tenía si se emparejó de nuevo (restaurado de fábrica cambia de huella), o null
      */
-    void ponerTele(Lugar destino, Tele t, String huellaAnterior) {
-        Lugar l = destino;
-        for (Lugar x : new ArrayList<>(lista)) {
-            if (x.tele == null || x == destino) continue;
-            boolean misma = x.tele.huella.equals(t.huella) || x.tele.huella.equals(huellaAnterior)
-                    || x.tele.nombre.equals(t.nombre) && x.tele.ip.equals(t.ip);
-            if (!misma) continue;
-            if (l == null) {
-                l = x;
-                continue;
+    Aparato ponerTele(Lugar destino, Tele t, String huellaAnterior) {
+        Aparato a = null;
+        Lugar donde = null;
+        for (Lugar l : lista) {
+            for (Aparato x : new ArrayList<>(l.aparatos)) {
+                if (!x.es(t, huellaAnterior)) continue;
+                if (a == null) {
+                    a = x;
+                    donde = l;
+                } else l.quitar(x); // no queda dos veces
             }
-            // El equipo se muda: no queda en dos lugares, y un lugar sin nada se va.
-            if (l.bt == null) l.bt = x.bt;
-            x.quitarTele();
-            if (x.mando == null) lista.remove(x);
         }
-        if (l == null) l = new Lugar(t.nombre);
-        l.tele = t;
-        usar(l);
+        if (a == null) {
+            a = new Aparato();
+            a.nombre = t.nombre;
+            a.tele = t;
+            donde = destino == null ? new Lugar(t.nombre) : destino;
+            donde.agregar(a);
+        }
+        // Agregado a mano solo se sabe la IP: el nombre con que ya se lo encontraba en la red sirve más.
+        a.tele = t.nombre.equals(t.ip) ? new Tele(a.tele.nombre, t.ip, t.huella) : t;
+        if (huellaAnterior == null && donde.wifi() != a) donde.elegir(a); // lo acaban de agregar, aunque ya estuviera
+        if (destino == null || destino == donde) usar(donde);
+        else mover(a, donde, destino);
+        return a;
+    }
+
+    void mover(Aparato a, Lugar desde, Lugar hacia) {
+        desde.quitar(a);
+        hacia.agregar(a);
+        usar(hacia);
     }
 
     void borrar(Lugar l) {
@@ -179,12 +290,15 @@ final class Lugares {
         try {
             for (Lugar l : lista) {
                 JSONObject o = new JSONObject().put("nombre", l.nombre);
-                if (l.tele != null) {
-                    o.put("tele", new JSONObject().put("nombre", l.tele.nombre).put("ip", l.tele.ip).put("huella", l.tele.huella));
+                JSONArray aparatos = new JSONArray();
+                for (Aparato x : l.aparatos) {
+                    JSONObject j = new JSONObject().put("nombre", x.nombre);
+                    if (x.mando != null) j.put("marca", x.marca).put("mando", x.mando.toString());
+                    else j.put("tele", new JSONObject().put("nombre", x.tele.nombre).put("ip", x.tele.ip).put("huella", x.tele.huella));
+                    if (x.bt != null) j.put("bt", x.bt);
+                    aparatos.put(j);
                 }
-                if (l.bt != null) o.put("bt", l.bt);
-                if (l.mando != null) o.put("marca", l.marca).put("mando", l.mando.toString());
-                o.put("destino", l.destino).put("volumen", l.volumen);
+                o.put("aparatos", aparatos).put("elegido", l.aparatos.indexOf(l.elegido)).put("volumen", l.volumen);
                 if (l.encendido != null) o.put("encendido", l.encendido);
                 a.put(o);
             }
