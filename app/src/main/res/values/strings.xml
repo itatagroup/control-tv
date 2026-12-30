@@ -44,6 +44,7 @@
   <string name="apagar">Apagar</string>
   <string name="apagar_titulo">¿Apagar la tele?</string>
   <string name="apagar_detalle">Algunos equipos, como el Mi TV Stick, cortan el Wi-Fi al apagarse. En ese caso este teléfono no podrá encenderlo: habrá que desenchufarlo y volver a enchufarlo.</string>
+  <string name="apagar_detalle_con_tele">Algunos equipos, como el Mi TV Stick, cortan el Wi-Fi al apagarse. Después solo se podrá encender desde la tele por el cable HDMI, si eso está activado (en «Editar este lugar» se explica cómo), o desenchufándolo.</string>
   <string name="emparejando">Emparejando otra tele…</string>
   <!-- Lugares -->
   <string name="elegir_lugar">Elegir lugar</string>
@@ -75,6 +76,21 @@
   <string name="canal_anterior">Canal anterior</string>
   <string name="canal_siguiente">Canal siguiente</string>
   <string name="sin_boton">El control de esta tele no tiene ese botón</string>
+  <!-- Bluetooth -->
+  <string name="por_bluetooth">Conectada por Bluetooth</string>
+  <string name="pide_wifi">Eso solo funciona por Wi-Fi</string>
+  <string name="agregar_bluetooth">Usar Bluetooth cuando no haya Wi-Fi</string>
+  <string name="quitar_bluetooth">Dejar de usar Bluetooth</string>
+  <string name="bluetooth_detalle">Si el Wi-Fi falla, las flechas, OK, el volumen y la reproducción seguirán funcionando por Bluetooth.\n\nDeje el equipo encendido y cerca. En el paso siguiente, elíjalo en la lista por su nombre.</string>
+  <string name="buscando_bt">Buscando equipos cerca…</string>
+  <string name="bluetooth_emparejando">Emparejando por Bluetooth…</string>
+  <string name="bluetooth_aceptar">Acepte el emparejamiento en el teléfono y, si aparece, también en la tele.</string>
+  <string name="bluetooth_listo">Listo: si el Wi-Fi falla, «%1$s» seguirá respondiendo por Bluetooth.</string>
+  <string name="bluetooth_fallo">No se pudo conectar por Bluetooth. Revise que el equipo esté encendido y cerca. Si ya aparece en los ajustes de Bluetooth del teléfono, olvídelo ahí y pruebe de nuevo.</string>
+  <string name="bluetooth_sin_permiso">Sin el permiso de dispositivos cercanos no se puede usar Bluetooth. Todo lo demás sigue igual. Si Android ya no lo pregunta, puede darlo en los ajustes de la app.</string>
+  <string name="bluetooth_apagado">El Bluetooth del teléfono está apagado. Enciéndalo y pruebe de nuevo.</string>
+  <string name="encender_juntos">Encender el equipo junto con la tele</string>
+  <string name="encender_juntos_detalle">El botón de encender maneja la tele, y ella puede despertar al equipo por el cable HDMI. Para eso, active el control HDMI (CEC) en los dos:\n\n• En el equipo: Ajustes, Pantalla y sonido, Control por HDMI.\n• En la tele: su menú de HDMI. Cada marca le da un nombre: Bravia Sync, Anynet+, SimpLink, EasyLink.\n\nPara manejar solo el equipo, mantenga apretado el botón de encender.</string>
   <!-- Agregar una tele por infrarrojo -->
   <string name="marca_titulo">Marca de la tele</string>
   <string name="buscar_marca">Buscar marca</string>

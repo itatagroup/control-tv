@@ -36,6 +36,8 @@ final class Lugares {
         String nombre;
         /** Null si no hay equipo por Wi-Fi. */
         Tele tele;
+        /** Dirección Bluetooth de ese mismo equipo, para cuando no hay Wi-Fi; null si no se agregó. */
+        String bt;
         /** Marca y códigos de la tele por infrarrojo; los dos null si no hay. */
         String marca;
         Mando mando;
@@ -69,6 +71,7 @@ final class Lugares {
         for (JSONObject o : objetos(guardados)) {
             Lugar l = new Lugar(o.optString("nombre"));
             l.tele = tele(o.optJSONObject("tele"));
+            if (l.tele != null && o.has("bt")) l.bt = o.optString("bt");
             if (o.has("mando")) {
                 try {
                     l.mando = Mando.leer(o.optString("mando"));
@@ -126,7 +129,9 @@ final class Lugares {
                 continue;
             }
             // El equipo se muda: no queda en dos lugares, y un lugar sin nada se va.
+            if (l.bt == null) l.bt = x.bt;
             x.tele = null;
+            x.bt = null;
             if (x.mando == null) lista.remove(x);
         }
         if (l == null) l = new Lugar(t.nombre);
@@ -147,6 +152,7 @@ final class Lugares {
                 if (l.tele != null) {
                     o.put("tele", new JSONObject().put("nombre", l.tele.nombre).put("ip", l.tele.ip).put("huella", l.tele.huella));
                 }
+                if (l.bt != null) o.put("bt", l.bt);
                 if (l.mando != null) o.put("marca", l.marca).put("mando", l.mando.toString());
                 a.put(o);
             }

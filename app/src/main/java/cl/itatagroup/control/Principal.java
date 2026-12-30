@@ -1,7 +1,16 @@
 package cl.itatagroup.control;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
+import android.companion.AssociationRequest;
+import android.companion.BluetoothDeviceFilter;
+import android.companion.CompanionDeviceManager;
+import android.content.Intent;
+import android.content.IntentSender;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -36,7 +45,7 @@ import cl.itatagroup.control.protocolo.Identidad;
 /** La única pantalla: el control. Los botones dicen qué mandan en su {@code android:tag} del layout. */
 public final class Principal extends Activity {
     private static final int REPETIR_TRAS_MS = 400, REPETIR_CADA_MS = 110, LARGA_TRAS_MS = 500, REINTENTAR_MS = 2000,
-            RECHAZOS = 3;
+            RECHAZOS = 3, ESPERAR_WIFI_MS = 3000, PEDIDO_PERMISO = 1, PEDIDO_ENCENDER = 2, PEDIDO_EQUIPO = 3;
     private static final String MANIFIESTO = "https://github.com/itatagroup/control-tv/releases/latest/download/version.json";
 
     private final Handler interfaz = new Handler(Looper.getMainLooper());
@@ -44,6 +53,11 @@ public final class Principal extends Activity {
     private Lugares lugares;
     private Emisor emisor;
     private Asistente asistente;
+    /** Null si el teléfono no puede hacer de teclado Bluetooth. */
+    private ControlBt bluetooth;
+    /** El lugar al que se le está agregando el Bluetooth, mientras Android pregunta. */
+    private Lugares.Lugar agregandoBt;
+    private final Runnable abrirBluetooth = this::abrirBluetooth;
     private Buscador buscador;
     private Conexion conexion;
     private Emparejador emparejador;
@@ -56,6 +70,8 @@ public final class Principal extends Activity {
     /** Cambia al empezar o cancelar un emparejamiento: lo que llegue de uno anterior se descarta. */
     private int intento;
     private final List<View> teclas = new ArrayList<>();
+    /** Ya corre el plazo que se le da al Wi-Fi antes de pasar a Bluetooth. */
+    private boolean esperandoWifi;
     private boolean visible, conectada, encendida, emparejando;
     /** Veces seguidas que la tele colgó sin decir nada. */
     private int rechazos;
@@ -70,6 +86,7 @@ public final class Principal extends Activity {
         lugares = new Lugares(this);
         emisor = new Emisor(this);
         asistente = new Asistente(this, emisor);
+        if (ControlBt.hay(this)) bluetooth = new ControlBt(this, oyenteBluetooth());
         buscador = new Buscador(this, this::cambiaronEncontradas);
         prepararBotones((ViewGroup) findViewById(android.R.id.content));
         findViewById(R.id.tele).setOnClickListener(v -> elegirLugar());
@@ -98,6 +115,11 @@ public final class Principal extends Activity {
         asistente.parar();
         buscador.parar();
         desconectar();
+        if (agregandoBt != null && bluetooth.equipo() != null) { // a medio emparejar: no sigue en segundo plano
+            agregandoBt = null;
+            if (dialogo != null) dialogo.dismiss();
+        }
+        cerrarBluetooth();
         if (esperaVersion != null) esperaVersion.dismiss();
         super.onStop();
     }
@@ -124,7 +146,11 @@ public final class Principal extends Activity {
         Lugares.Lugar lugar = lugares.actual();
         mostrarLugar(lugar);
         Lugares.Tele t = lugar == null ? null : lugar.tele;
-        if (t == null || !visible) return;
+        if (t == null || !visible) {
+            cerrarBluetooth();
+            return;
+        }
+        prepararBluetooth(lugar);
         String vista = buscador.encontradas.get(t.nombre);
         final String ip = ipEnUso = vista == null ? t.ip : vista;
         final Identidad identidad;
@@ -146,6 +172,7 @@ public final class Principal extends Activity {
                 enInterfaz(() -> {
                     conectada = true;
                     rechazos = 0;
+                    if (agregandoBt == null) cerrarBluetooth(); // el Wi-Fi hace lo mismo y más
                     if (!ip.equals(t.ip)) { // la huella ya confirmó que es ella
                         t.ip = ip;
                         lugares.guardar();
@@ -172,7 +199,7 @@ public final class Principal extends Activity {
                     conectada = false;
                     rechazos = motivo == Conexion.Motivo.COLGO ? rechazos + 1 : 0;
                     boolean sinPermiso = motivo == Conexion.Motivo.SIN_PERMISO || rechazos >= RECHAZOS;
-                    estado.setText(sinPermiso ? R.string.sin_permiso : lugar.mando == null ? R.string.sin_conexion : R.string.solo_infrarrojo);
+                    estado.setText(sinPermiso ? R.string.sin_permiso : textoSinWifi(lugar));
                     if (sinPermiso) {
                         rechazos = 0;
                         // Con otro cuadro abierto no se lo pisa: queda el texto, y al tocar la tele se vuelve a intentar.
@@ -184,12 +211,133 @@ public final class Principal extends Activity {
         conexion.abrir();
     }
 
+    // --- Bluetooth, mientras no hay Wi-Fi ---
+
+    private boolean porBluetooth() {
+        return bluetooth != null && bluetooth.conectado();
+    }
+
+    private int textoSinWifi(Lugares.Lugar l) {
+        return porBluetooth() ? R.string.por_bluetooth : l.mando == null ? R.string.sin_conexion : R.string.solo_infrarrojo;
+    }
+
+    /** Le da un rato al Wi-Fi. Se llama en cada reintento: si ya está abierto con ese equipo, no lo toca. */
+    private void prepararBluetooth(Lugares.Lugar l) {
+        if (bluetooth == null || agregandoBt != null) return;
+        if (l.bt == null || bluetooth.equipo() != null && !l.bt.equals(bluetooth.equipo())) cerrarBluetooth();
+        if (l.bt == null || bluetooth.equipo() != null || esperandoWifi) return;
+        esperandoWifi = true;
+        interfaz.postDelayed(abrirBluetooth, ESPERAR_WIFI_MS);
+    }
+
+    private void abrirBluetooth() {
+        esperandoWifi = false;
+        Lugares.Lugar l = lugares.actual();
+        if (visible && !conectada && agregandoBt == null && l != null && l.bt != null) bluetooth.abrir(l.bt);
+    }
+
+    private void cerrarBluetooth() {
+        esperandoWifi = false;
+        interfaz.removeCallbacks(abrirBluetooth);
+        if (bluetooth != null) bluetooth.cerrar();
+    }
+
+    private ControlBt.Oyente oyenteBluetooth() {
+        return new ControlBt.Oyente() {
+            @Override public void cambio(boolean si) {
+                Lugares.Lugar l = agregandoBt;
+                if (si && l != null) {
+                    agregandoBt = null;
+                    l.bt = bluetooth.equipo();
+                    lugares.guardar();
+                    if (conectada) cerrarBluetooth();
+                    avisar(getString(R.string.bluetooth_listo, l.tele.nombre));
+                }
+                if (!conectada && lugares.actual() != null && lugares.actual().tele != null) estado.setText(si ? R.string.por_bluetooth : textoSinWifi(lugares.actual()));
+            }
+
+            @Override public void fallo() {
+                agregandoBt = null;
+                avisar(getString(R.string.bluetooth_fallo));
+                if (!conectada) conectar();
+            }
+        };
+    }
+
+    /** Permiso, Bluetooth encendido y elegir el equipo: cada paso lo pregunta Android y vuelve por acá. */
+    private void agregarBluetooth(Lugares.Lugar l) {
+        agregandoBt = l;
+        if (!ControlBt.permitido(this)) {
+            requestPermissions(new String[] {Manifest.permission.BLUETOOTH_CONNECT}, PEDIDO_PERMISO);
+        } else if (!bluetooth.encendido()) {
+            startActivityForResult(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE), PEDIDO_ENCENDER);
+        } else {
+            elegirBluetooth();
+        }
+    }
+
+    /** El buscador de Android no exige permiso de ubicación ni de búsqueda: la app solo ve el equipo elegido. */
+    private void elegirBluetooth() {
+        mostrar(new AlertDialog.Builder(this).setMessage(R.string.buscando_bt).setCancelable(false)
+                .setNegativeButton(R.string.cancelar, (d, i) -> agregandoBt = null));
+        AssociationRequest pedido = new AssociationRequest.Builder().addDeviceFilter(new BluetoothDeviceFilter.Builder().build()).build();
+        getSystemService(CompanionDeviceManager.class).associate(pedido, new CompanionDeviceManager.Callback() {
+            @Override public void onDeviceFound(IntentSender cuadro) {
+                if (agregandoBt == null || !visible) return;
+                if (dialogo != null) dialogo.dismiss();
+                try {
+                    startIntentSenderForResult(cuadro, PEDIDO_EQUIPO, null, 0, 0, 0);
+                } catch (IntentSender.SendIntentException e) {
+                    noSeAgrego(R.string.bluetooth_fallo);
+                }
+            }
+
+            @Override public void onFailure(CharSequence motivo) {
+                if (agregandoBt != null) noSeAgrego(R.string.bluetooth_fallo);
+            }
+        }, interfaz);
+    }
+
+    private void noSeAgrego(int porque) {
+        agregandoBt = null;
+        avisar(getString(porque));
+    }
+
+    @Override public void onRequestPermissionsResult(int pedido, String[] permisos, int[] r) {
+        if (pedido != PEDIDO_PERMISO || agregandoBt == null) return;
+        if (r.length > 0 && r[0] == PackageManager.PERMISSION_GRANTED) agregarBluetooth(agregandoBt);
+        else noSeAgrego(R.string.bluetooth_sin_permiso);
+    }
+
+    @Override protected void onActivityResult(int pedido, int resultado, Intent datos) {
+        super.onActivityResult(pedido, resultado, datos);
+        if (agregandoBt == null) return;
+        if (pedido == PEDIDO_ENCENDER) {
+            if (resultado == RESULT_OK) agregarBluetooth(agregandoBt);
+            else noSeAgrego(R.string.bluetooth_apagado);
+        } else if (pedido == PEDIDO_EQUIPO) {
+            BluetoothDevice d = resultado == RESULT_OK && datos != null ? datos.getParcelableExtra(CompanionDeviceManager.EXTRA_DEVICE) : null;
+            if (d == null) {
+                agregandoBt = null;
+                return;
+            }
+            // Lo elegido no necesita quedar asociado a la app: basta con que esté emparejado.
+            getSystemService(CompanionDeviceManager.class).disassociate(d.getAddress());
+            mostrar(new AlertDialog.Builder(this).setTitle(R.string.bluetooth_emparejando).setMessage(R.string.bluetooth_aceptar)
+                    .setCancelable(false).setNegativeButton(R.string.cancelar, (x, i) -> {
+                        agregandoBt = null;
+                        cerrarBluetooth();
+                    }));
+            bluetooth.emparejar(d);
+        }
+    }
+
     /** Los botones y textos que corresponden a lo que hay en el lugar. */
     private void mostrarLugar(Lugares.Lugar l) {
         boolean wifi = l != null && l.tele != null, infrarrojo = l != null && l.mando != null;
         nombre.setText(l == null ? getString(R.string.app_name) : l.nombre);
         if (l == null) estado.setText(R.string.sin_lugar);
-        else if (wifi) estado.setText(R.string.conectando);
+        else if (wifi) estado.setText(porBluetooth() ? R.string.por_bluetooth : R.string.conectando);
         else estado.setText(getString(R.string.por_infrarrojo, l.marca));
         // Abrir apps y escribir solo se puede por Wi-Fi; en su sitio van los canales.
         boolean soloInfrarrojo = infrarrojo && !wifi;
@@ -257,16 +405,24 @@ public final class Principal extends Activity {
                 || codigo == KeyEvent.KEYCODE_DEL;
         v.setOnTouchListener(new View.OnTouchListener() {
             private Conexion larga;
+            private boolean largaBt;
             private final Runnable alMantener = new Runnable() {
                 @Override public void run() {
                     Senal s = porInfrarrojo(codigo);
-                    if (s == null && (!conectada || soloDeTele(codigo))) return;
+                    boolean bt = !conectada && porBluetooth() && ControlBt.sabe(codigo);
+                    if (s == null && (!conectada && !bt || soloDeTele(codigo))) return;
                     if (repite) {
                         if (s != null) emisor.pulsar(s, false, true);
+                        else if (bt) bluetooth.tecla(codigo);
                         else conexion.tecla(codigo, Conexion.CORTA);
                         interfaz.postDelayed(this, REPETIR_CADA_MS);
                     } else if (s == null) { // por infrarrojo no hay «mantener»: se manda al soltar
                         v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                        largaBt = bt;
+                        if (bt) {
+                            bluetooth.apretar(codigo);
+                            return;
+                        }
                         larga = conexion;
                         larga.tecla(codigo, Conexion.INICIO_LARGA);
                     }
@@ -288,6 +444,9 @@ public final class Principal extends Activity {
                         if (larga != null) {
                             larga.tecla(codigo, Conexion.FIN_LARGA);
                             larga = null;
+                        } else if (largaBt) {
+                            bluetooth.soltar(codigo);
+                            largaBt = false;
                         } else if (!repite && e.getActionMasked() == MotionEvent.ACTION_UP
                                 && e.getX() >= 0 && e.getY() >= 0 && e.getX() < v.getWidth() && e.getY() < v.getHeight()) {
                             corta(codigo);
@@ -305,6 +464,7 @@ public final class Principal extends Activity {
         Lugares.Lugar l = lugares.actual();
         if (s != null) emisor.pulsar(s, false, false);
         else if (l != null && l.mando != null && (l.tele == null || soloDeTele(codigo))) avisarCorto(R.string.sin_boton);
+        else if (!conectada && porBluetooth() && ControlBt.sabe(codigo)) bluetooth.tecla(codigo);
         else if (hayConexion()) conexion.tecla(codigo, Conexion.CORTA);
     }
 
@@ -313,7 +473,7 @@ public final class Principal extends Activity {
     }
 
     private boolean hayConexion() {
-        if (!conectada) avisarCorto(lugares.actual() == null ? R.string.sin_lugar : R.string.sin_conectar);
+        if (!conectada) avisarCorto(lugares.actual() == null ? R.string.sin_lugar : porBluetooth() ? R.string.pide_wifi : R.string.sin_conectar);
         return conectada;
     }
 
@@ -344,7 +504,7 @@ public final class Principal extends Activity {
             conexion.tecla(KeyEvent.KEYCODE_POWER, Conexion.CORTA);
             return;
         }
-        mostrar(new AlertDialog.Builder(this).setTitle(R.string.apagar_titulo).setMessage(R.string.apagar_detalle)
+        mostrar(new AlertDialog.Builder(this).setTitle(R.string.apagar_titulo).setMessage(lugares.actual().mando == null ? R.string.apagar_detalle : R.string.apagar_detalle_con_tele)
                 .setNegativeButton(R.string.cancelar, null)
                 .setPositiveButton(R.string.apagar, (d, i) -> {
                     if (hayConexion()) conexion.tecla(KeyEvent.KEYCODE_POWER, Conexion.CORTA);
@@ -377,7 +537,8 @@ public final class Principal extends Activity {
             Senal s = porInfrarrojo(codigo);
             if (s != null) emisor.pulsar(s, false, e.getRepeatCount() > 0);
             else if (conectada) conexion.tecla(codigo, Conexion.CORTA);
-            if (s != null || conectada) return true;
+            else if (porBluetooth()) bluetooth.tecla(codigo);
+            if (s != null || conectada || porBluetooth()) return true;
         }
         return super.onKeyDown(codigo, e);
     }
@@ -484,7 +645,21 @@ public final class Principal extends Activity {
             textos.add(getString(R.string.agregar_wifi));
             acciones.add(() -> elegirEquipo(l));
         }
+        if (l.tele != null && bluetooth != null) {
+            textos.add(getString(l.bt == null ? R.string.agregar_bluetooth : R.string.quitar_bluetooth));
+            acciones.add(() -> {
+                if (l.bt == null) {
+                    mostrar(new AlertDialog.Builder(this).setTitle(R.string.agregar_bluetooth).setMessage(R.string.bluetooth_detalle)
+                            .setNegativeButton(R.string.cancelar, null).setPositiveButton(R.string.seguir, (d, i) -> agregarBluetooth(l)));
+                    return;
+                }
+                l.bt = null;
+                usar(l);
+            });
+        }
         if (l.tele != null && l.mando != null) {
+            textos.add(getString(R.string.encender_juntos));
+            acciones.add(() -> avisar(getString(R.string.encender_juntos_detalle)));
             textos.add(getString(R.string.quitar_infrarrojo, l.marca));
             acciones.add(() -> {
                 l.mando = null;
@@ -494,6 +669,7 @@ public final class Principal extends Activity {
             textos.add(getString(R.string.quitar_wifi, l.tele.nombre));
             acciones.add(() -> {
                 l.tele = null;
+                l.bt = null;
                 usar(l);
             });
         }
