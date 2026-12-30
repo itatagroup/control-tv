@@ -260,7 +260,7 @@ public final class Principal extends Activity {
             private final Runnable alMantener = new Runnable() {
                 @Override public void run() {
                     Senal s = porInfrarrojo(codigo);
-                    if (s == null && !conectada) return;
+                    if (s == null && (!conectada || soloDeTele(codigo))) return;
                     if (repite) {
                         if (s != null) emisor.pulsar(s, false, true);
                         else conexion.tecla(codigo, Conexion.CORTA);
@@ -320,13 +320,15 @@ public final class Principal extends Activity {
     /** Con una tele por infrarrojo el botón es de ella; mantenerlo apretado deja elegir. */
     private void encenderOApagar() {
         Lugares.Lugar l = lugares.actual();
-        if (l != null && l.mando != null) emisor.pulsar(l.mando.senal(Mando.ENCENDER), true, false);
+        Senal s = l == null || l.mando == null ? null : l.mando.senal(Mando.ENCENDER);
+        if (s != null) emisor.pulsar(s, true, false);
+        else if (l != null && l.tele == null) avisarCorto(R.string.sin_boton);
         else encenderOApagarEquipo();
     }
 
     private boolean elegirQueEncender() {
         Lugares.Lugar l = lugares.actual();
-        if (l == null || l.mando == null || l.tele == null) return false;
+        if (l == null || l.mando == null || l.tele == null || l.mando.senal(Mando.ENCENDER) == null) return false;
         mostrar(new AlertDialog.Builder(this).setTitle(R.string.encender)
                 .setItems(new String[] {getString(R.string.la_tele, l.marca), getString(R.string.el_equipo, l.tele.nombre)}, (d, i) -> {
                     if (i == 0) encenderOApagar();
@@ -422,7 +424,7 @@ public final class Principal extends Activity {
                     textos.add(l.nombre + "\n" + describir(l));
                     acciones.add(() -> usar(l));
                 } else if (l.tele != null && destino != null && l != destino) { // ya emparejado: se puede mover
-                    textos.add(l.tele.nombre + "\n" + l.tele.ip);
+                    textos.add(l.tele.nombre + "\n" + getString(R.string.mover_desde, l.nombre));
                     acciones.add(() -> {
                         rechazos = 0;
                         lugares.ponerTele(destino, l.tele, null);

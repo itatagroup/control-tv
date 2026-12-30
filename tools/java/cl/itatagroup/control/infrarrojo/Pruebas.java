@@ -41,6 +41,10 @@ public final class Pruebas {
         Senal doble = Senal.leer("R:38000:900.450.560.450.560.450.560.9000.900.450.560.450.560.450.560");
         ok(doble.pulsacion(0, true).length == 15, "una con repeticiones va tal cual");
 
+        List<Mando> parecidos = Arrays.asList(Mando.leer("24=SIRC:1:12,26=SIRC:1:15"), Mando.leer("23=SIRC:1:65,24=SIRC:1:12,178=SIRC:1:15"));
+        ok(Mando.juntar(parecidos).toString().equals("23=SIRC:1:65,24=SIRC:1:12,26=SIRC:1:15"), "completar sin repetir el encendido en la entrada");
+        ok(parecidos.get(0).sin(26).toString().equals("24=SIRC:1:12"), "quitar un botón");
+
         String texto = "24=SIRC:1:12,25=R:38000:900.450.56,26=SIRC:1:15";
         ok(Mando.leer(texto).toString().equals(texto), "un control se guarda y se lee igual");
         ok(Mando.leer(texto).senal(3) == null, "botón que el control no tiene");

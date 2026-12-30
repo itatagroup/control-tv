@@ -121,9 +121,13 @@ final class Lugares {
             boolean misma = x.tele.huella.equals(t.huella) || x.tele.huella.equals(huellaAnterior)
                     || x.tele.nombre.equals(t.nombre) && x.tele.ip.equals(t.ip);
             if (!misma) continue;
-            if (l == null) l = x;
-            else if (x.mando == null) lista.remove(x); // quedaría repetido
-            else x.tele = t;
+            if (l == null) {
+                l = x;
+                continue;
+            }
+            // El equipo se muda: no queda en dos lugares, y un lugar sin nada se va.
+            x.tele = null;
+            if (x.mando == null) lista.remove(x);
         }
         if (l == null) l = new Lugar(t.nombre);
         l.tele = t;

@@ -39,8 +39,8 @@ const BOTONES = {
 const FUERA = new Set(["Android", "DU-1301", "FPD", "GuestTek", "Hotels", "Telecontrole"]);
 const NOMBRES = { FINLUX: "Finlux", Ffalcon: "FFalcon", MontgomeryWard: "Montgomery Ward", ContinentalEdison: "Continental Edison", AmazonBasics: "Amazon Basics", SkyVue: "SkyVue" };
 const PROTOCOLOS = new Set(["NEC", "NECext", "NEC42", "Pioneer", "Samsung32", "RC5", "RC5X", "RC6", "SIRC", "SIRC15", "SIRC20", "Kaseikyo", "RCA"]);
-/** Entre dos mensajes hay al menos este silencio; dentro de uno, nunca. */
-const PAUSA_US = 5000;
+/** Entre dos mensajes hay al menos este silencio; dentro de uno, nunca: el mayor de la base es el de Zenith, de 5 ms. */
+const PAUSA_US = 6000;
 /** Lo mismo que exige Pruebas.java: más largo se toma como mantener apretado. */
 const TOPE_US = 400_000;
 
@@ -76,8 +76,8 @@ function codigo(s) {
     if (i % 2 && i > 6 && x >= PAUSA_US) mensajes.push([]);
     mensajes.at(-1).push(x); // la pausa va al comienzo del mensaje que sigue
   });
-  const rc5 = leerRc5(mensajes[0]);
-  if (rc5) return rc5;
+  const conocido = leerRc5(mensajes[0]) ?? leerNec(mensajes[0]);
+  if (conocido) return conocido;
   // Quien grabó pudo mantener apretado: quedan hasta tres mensajes, enteros. Hay protocolos que alternan dos distintos.
   const quedan = [];
   let total = 0;
@@ -89,6 +89,21 @@ function codigo(s) {
   }
   if (quedan.length % 2 === 0) quedan.pop(); // termina en pulso
   return quedan.length < 11 ? null : `R:${hz}:${quedan.join(".")}`;
+}
+
+/** NEC repite con un mensaje corto especial: mandar la grabación dos veces serían dos pulsaciones. */
+function leerNec(us) {
+  const cerca = (x, y) => Math.abs(x - y) < y * 0.25;
+  if (us.length !== 67 || !cerca(us[0], 9000) || !cerca(us[1], 4500)) return null;
+  let v = 0n;
+  for (let i = 0; i < 32; i++) {
+    const silencio = us[3 + 2 * i];
+    if (!cerca(us[2 + 2 * i], 560) || !(cerca(silencio, 560) || cerca(silencio, 1690))) return null;
+    if (silencio > 1100) v |= 1n << BigInt(i);
+  }
+  const [a, na, o, no] = [0n, 8n, 16n, 24n].map((d) => Number((v >> d) & 255n));
+  const hex = (n) => n.toString(16).toUpperCase();
+  return a + na === 255 && o + no === 255 ? `NEC:${hex(a)}:${hex(o)}` : `NECext:${hex(na * 256 + a)}:${hex(no * 256 + o)}`;
 }
 
 /** RC5 lleva un bit que cambia en cada pulsación: repetir la grabación tal cual parecería mantener apretado. */

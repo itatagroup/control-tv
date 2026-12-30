@@ -52,6 +52,7 @@
   <string name="agregar_wifi">Android TV o Google TV, por Wi-Fi</string>
   <string name="agregar_infrarrojo">Cualquier tele, por infrarrojo</string>
   <string name="elegir_equipo">Elegir equipo</string>
+  <string name="mover_desde">Se mueve desde «%1$s»</string>
   <string name="nuevo">Nuevo · %1$s</string>
   <string name="solo_wifi">Por Wi-Fi · %1$s</string>
   <string name="por_wifi">%1$s por Wi-Fi</string>
@@ -81,6 +82,10 @@
   <string name="probar_volumen_detalle">Con la tele encendida, apunte hacia ella el borde de arriba del teléfono y toque «Probar». El volumen sube y baja durante unos segundos: mueva el teléfono hasta que la tele reaccione.</string>
   <string name="probar_encendido">¿Se apaga la tele?</string>
   <string name="probar_encendido_detalle">Sin mover el teléfono, toque «Probar»: la tele debería apagarse.</string>
+  <string name="probar_entrada">¿Cambia la entrada?</string>
+  <string name="probar_entrada_detalle">Encienda de nuevo la tele con su control y espere a que haya imagen. Después toque «Probar»: debería cambiar de entrada o mostrar la lista de entradas.</string>
+  <string name="probar_menu">¿Aparece el menú?</string>
+  <string name="probar_menu_detalle">Con la tele encendida, toque «Probar»: debería aparecer su menú.</string>
   <string name="codigo_de">Código %1$d de %2$d</string>
   <string name="probar">Probar</string>
   <string name="reacciono">Sí</string>

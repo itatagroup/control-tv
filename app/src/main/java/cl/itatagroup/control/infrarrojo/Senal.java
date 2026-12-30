@@ -12,8 +12,8 @@ public final class Senal {
     static final int TOPE_US = 1_900_000;
     /** Lo más que dura una pulsación, salvo que un solo mensaje ya sea más largo. */
     static final int LARGO_US = 400_000;
-    /** Silencio que separa dos mensajes; dentro de uno no hay ninguno tan largo. */
-    static final int PAUSA_US = 5000;
+    /** Silencio que separa dos mensajes; dentro de uno no hay ninguno tan largo (el mayor del catálogo es de 5 ms). */
+    static final int PAUSA_US = 6000;
 
     private final String protocolo;
     private final int direccion, orden;
