@@ -3,8 +3,8 @@
 Pedido (30/12/2026): que la app controle más cosas y no solo por Wi-Fi; encender la tele o el stick con el infrarrojo del
 teléfono, y usar también Bluetooth. «La idea es un control universal».
 
-Estado: **publicado en la 0.3.0 el 30/12/2026**. Falta probar en aparatos reales el encendido de los dos a la vez (que el equipo acepte
-dormir y despertar por Wi-Fi) y la Philips por infrarrojo, y terminar el control de calidad del selector en el emulador.
+Estado: **H0 a H7 publicados; la última es la 0.5.0 (30/12/2026)**. Cerrado por ahora. Falta probar en aparatos reales el encendido de
+varios a la vez (que el equipo acepte dormir y despertar por Wi-Fi), la Philips por infrarrojo y una barra de sonido.
 
 ## Decisiones (30/12/2026)
 
@@ -142,7 +142,7 @@ vuelta en pantalla. En esa prueba el stick no llegó a dormirse; despertarlo dor
 
 ## Después, sin fecha
 
-Barras de sonido, decodificador, proyector, ventilador; aire acondicionado (cada pulsación manda el estado completo y cada marca
+Decodificador, proyector, ventilador; aire acondicionado (cada pulsación manda el estado completo y cada marca
 es distinta); importar archivos `.ir`.
 
 ## Varios aparatos por lugar (30/12/2026: H5 publicado en la 0.4.0)
@@ -171,14 +171,20 @@ encendido pendiente se manda antes de cambiar de lugar o de aparato (hoy se pier
   aparato con el Wi-Fi cortado. Incluye lo que quedó sin probar del selector de la 0.3.0.
 - **No incluye**: el reparto de «Juntos» ni otras clases de aparato.
 
-### H6 — «Juntos» a medida
+### H6 — «Juntos» a medida (HECHO el 30/12/2026, en la 0.5.0)
+
+Cada equipo por Wi-Fi tiene su propia conexión (`Enlace.java`), así que «Juntos» puede hablarles a varios a la vez. El Bluetooth de
+respaldo es solo para el que lleva las flechas.
 
 Pantalla para elegir quién lleva las flechas, quién el volumen y cuáles se encienden.
 
 - **Hecho**: con tres aparatos, cada botón llega al elegido y quitar uno deja un reparto válido.
 - **QA**: cada combinación contra aparatos falsos; dos equipos por Wi-Fi a la vez, uno sin red; encender, apagar y dos toques seguidos.
 
-### H7 — Barras de sonido por infrarrojo
+### H7 — Barras de sonido por infrarrojo (HECHO el 30/12/2026, en la 0.5.0)
+
+44 marcas. Una barra se suma a un lugar que ya existe, se lleva el volumen de «Juntos» y no entra sola en el encendido: muchas ya se
+encienden con la tele, y el botón las dejaría al revés. Sin probar con una barra real.
 
 El catálogo trae solo teles. Se importan los códigos de barras de sonido de la misma base y la guía pregunta qué se agrega.
 

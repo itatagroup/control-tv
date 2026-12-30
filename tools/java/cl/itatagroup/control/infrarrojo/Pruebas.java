@@ -57,14 +57,20 @@ public final class Pruebas {
             ok(false, "debería rechazar «" + malo + "»");
         }
 
-        Map<String, List<Mando>> catalogo = Catalogo.leer(new FileInputStream(a[0]));
-        ok(catalogo.size() > 90 && catalogo.containsKey("Sony") && catalogo.containsKey("Philips"), "marcas del catálogo");
+        int teles = catalogo(a[0], "Sony", "Philips"), barras = catalogo(a[1], "Sony", "Samsung", "JBL");
+        ok(teles > 90 && barras > 30, "marcas de los catálogos");
+        System.out.println("Pruebas del infrarrojo: todas bien (" + teles + " marcas de teles y " + barras + " de barras de sonido)");
+    }
+
+    private static int catalogo(String archivo, String... esperadas) throws Exception {
+        Map<String, List<Mando>> catalogo = Catalogo.leer(new FileInputStream(archivo));
+        for (String marca : esperadas) ok(catalogo.containsKey(marca), archivo + " sin " + marca);
         for (Map.Entry<String, List<Mando>> marca : catalogo.entrySet()) {
             for (Mando m : marca.getValue()) {
                 for (int tecla : new int[] {Mando.ENCENDER, Mando.SUBIR, Mando.BAJAR}) ok(m.senal(tecla) != null, marca.getKey() + " sin " + tecla);
                 for (int tecla : new int[] {Mando.SUBIR, Mando.BAJAR, 164, 178}) {
                     Senal otra = m.senal(tecla);
-                    ok(otra == null || !otra.toString().equals(m.senal(Mando.ENCENDER).toString()), marca.getKey() + ": " + tecla + " apagaría la tele");
+                    ok(otra == null || !otra.toString().equals(m.senal(Mando.ENCENDER).toString()), marca.getKey() + ": " + tecla + " lo apagaría");
                 }
                 for (int tecla = 0; tecla < 300; tecla++) {
                     if (m.senal(tecla) == null) continue;
@@ -72,7 +78,7 @@ public final class Pruebas {
                 }
             }
         }
-        System.out.println("Pruebas del infrarrojo: todas bien (" + catalogo.size() + " marcas)");
+        return catalogo.size();
     }
 
     private static void emitible(Senal s, boolean firme, String de) {

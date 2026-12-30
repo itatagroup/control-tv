@@ -34,7 +34,7 @@ final class Lugares {
         }
     }
 
-    /** Algo que se maneja: un equipo por Wi-Fi (con {@code tele}) o una tele por infrarrojo (con {@code marca} y {@code mando}). */
+    /** Algo que se maneja: un equipo por Wi-Fi (con {@code tele}) o uno por infrarrojo (con {@code marca} y {@code mando}). */
     static final class Aparato {
         String nombre;
         Tele tele;
@@ -42,6 +42,8 @@ final class Lugares {
         String bt;
         String marca;
         Mando mando;
+        /** Por infrarrojo: es una barra de sonido, no una tele. */
+        boolean barra;
 
         private boolean es(Tele t, String huellaAnterior) {
             return tele != null && (tele.huella.equals(t.huella) || tele.huella.equals(huellaAnterior)
@@ -71,6 +73,16 @@ final class Lugares {
             return null;
         }
 
+        private Aparato barra() {
+            for (Aparato a : aparatos) if (a.barra) return a;
+            return null;
+        }
+
+        private Aparato primeraTele() {
+            for (Aparato a : aparatos) if (a.mando != null && !a.barra) return a;
+            return null;
+        }
+
         boolean puedeJuntos() {
             return aparatos.size() > 1;
         }
@@ -86,7 +98,7 @@ final class Lugares {
 
         /** En «Juntos», quién lleva las flechas y todo lo que no tenga otro dueño. */
         Aparato flechas() {
-            return flechas != null ? flechas : primero(true) != null ? primero(true) : aparatos.get(0);
+            return flechas != null ? flechas : primero(true) != null ? primero(true) : primeraTele() != null ? primeraTele() : aparatos.get(0);
         }
 
         void flechas(Aparato a) {
@@ -95,18 +107,18 @@ final class Lugares {
 
         /** En «Juntos», a quiénes les cambia el volumen. */
         List<Aparato> volumen() {
-            return volumen != null ? volumen : Collections.singletonList(primero(false) != null ? primero(false) : aparatos.get(0));
+            return volumen != null ? volumen : Collections.singletonList(barra() != null ? barra() : primeraTele() != null ? primeraTele() : aparatos.get(0));
         }
 
         void volumen(List<Aparato> cuales) {
             volumen = cuales;
         }
 
-        /** En «Juntos», qué se apaga y enciende. La propuesta no trae equipos por Wi-Fi: algunos no despiertan solos. */
+        /** En «Juntos», qué se apaga y enciende. La propuesta trae solo las teles: hay equipos por Wi-Fi que no despiertan solos, y barras que ya se encienden con la tele. */
         List<Aparato> encendido() {
             if (encendido != null) return encendido;
             List<Aparato> r = new ArrayList<>();
-            for (Aparato a : aparatos) if (a.mando != null) r.add(a);
+            for (Aparato a : aparatos) if (a.mando != null && !a.barra) r.add(a);
             return r;
         }
 
@@ -117,8 +129,8 @@ final class Lugares {
 
         /** En «Juntos», la tele a la que se le cambian la entrada y los canales: de preferencia una que ya participe. Null si no hay. */
         Aparato tele() {
-            for (Aparato a : aparatos) if (a.mando != null && juntos().contains(a)) return a;
-            return primero(false);
+            for (Aparato a : aparatos) if (a.mando != null && !a.barra && juntos().contains(a)) return a;
+            return primeraTele();
         }
 
         /** Los que participan en «Juntos». */
@@ -140,13 +152,15 @@ final class Lugares {
             return r;
         }
 
-        /** Lo deja elegido, salvo que sea el segundo y se complemente con el otro: ahí quedan en «Juntos». */
+        /** Lo deja elegido, salvo que se complemente con lo que hay: ahí quedan en «Juntos». Una barra de sonido se lleva el volumen. */
         void agregar(Aparato a) {
             a.nombre = libre(a.nombre, nombres(null));
             aparatos.add(a);
-            if (encendido != null && a.mando != null) encendido.add(a);
+            if (encendido != null && a.mando != null && !a.barra) encendido.add(a);
+            if (a.barra) volumen = null;
             preguntado = false;
-            elegido = aparatos.size() == 2 && primero(true) != null && primero(false) != null ? null : a;
+            boolean juntos = a.barra ? primero(true) != null || primeraTele() != null : aparatos.size() == 2 && primero(true) != null && primero(false) != null;
+            elegido = juntos ? null : a;
         }
 
         /** Lo que llevaba en «Juntos» vuelve a la propuesta. */
@@ -288,6 +302,7 @@ final class Lugares {
             return null;
         }
         a.nombre = a.marca = o.optString("marca");
+        a.barra = o.optBoolean("barra");
         return a;
     }
 
@@ -381,7 +396,7 @@ final class Lugares {
                 JSONArray aparatos = new JSONArray();
                 for (Aparato x : l.aparatos) {
                     JSONObject j = new JSONObject().put("nombre", x.nombre);
-                    if (x.mando != null) j.put("marca", x.marca).put("mando", x.mando.toString());
+                    if (x.mando != null) j.put("marca", x.marca).put("mando", x.mando.toString()).put("barra", x.barra);
                     else j.put("tele", new JSONObject().put("nombre", x.tele.nombre).put("ip", x.tele.ip).put("huella", x.tele.huella));
                     if (x.bt != null) j.put("bt", x.bt);
                     aparatos.put(j);

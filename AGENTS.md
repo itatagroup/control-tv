@@ -7,7 +7,7 @@ Control remoto Android para Android TV. Java puro, sin Gradle, sin AndroidX y si
 - **Repo público**: nada de datos personales, direcciones de la red de la casa ni referencias internas.
 - **Publicar**: `docs/actualizaciones.md`.
 - **Comandos**: `node tools/build.mjs` compila y firma; `node tools/probar.mjs` prueba el protocolo y el infrarrojo;
-  `node tools/importar-codigos.mjs <carpeta>` regenera `res/raw/teles.txt` (no se edita a mano; el commit de la base va en su cabecera).
+  `node tools/importar-codigos.mjs <carpeta>` regenera `teles.txt` y `barras.txt` de `res/raw/` (no se editan a mano; el commit de la base va en su cabecera).
 - `protocolo/` e `infrarrojo/` no usan nada de Android: así se prueba en el PC. No meterle dependencias de Android.
 - Los botones declaran lo que mandan en su `android:tag` (`tecla:<código>` o `app:<enlace>`) del layout.
 - **Las claves no se versionan** (`keystore/`). Sin esas claves no se puede actualizar la app ya instalada.
