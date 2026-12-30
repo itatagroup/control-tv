@@ -39,7 +39,16 @@ const BOTONES = {
 const FUERA = new Set(["Android", "DU-1301", "FPD", "GuestTek", "Hotels", "Telecontrole"]);
 const NOMBRES = { FINLUX: "Finlux", Ffalcon: "FFalcon", MontgomeryWard: "Montgomery Ward", ContinentalEdison: "Continental Edison", AmazonBasics: "Amazon Basics", SkyVue: "SkyVue" };
 const PROTOCOLOS = new Set(["NEC", "NECext", "NEC42", "Pioneer", "Samsung32", "RC5", "RC5X", "RC6", "SIRC", "SIRC15", "SIRC20", "Kaseikyo", "RCA"]);
-const TOPE_US = 1_000_000;
+/** Entre dos mensajes hay al menos este silencio; dentro de uno, nunca. */
+const PAUSA_US = 5000;
+/** Lo mismo que exige Pruebas.java: más largo se toma como mantener apretado. */
+const TOPE_US = 400_000;
+
+// Teclas que en algunos controles son de verdad el mismo botón. Cualquier otra repetición es un error de quien grabó.
+const FLECHAS = [19, 20, 21, 22], CON_FLECHAS = [24, 25, 166, 167];
+const puedenCompartir = (a, b) =>
+  (FLECHAS.includes(a) && CON_FLECHAS.includes(b)) || (FLECHAS.includes(b) && CON_FLECHAS.includes(a)) ||
+  [[3, 82], [23, 85]].some((p) => p.includes(a) && p.includes(b));
 
 const normal = (n) => n.trim().toLowerCase().replace(/[\s_/&.|]+/g, "").replace(/(?<!^(vol|ch))[-+]/g, "");
 
@@ -62,9 +71,43 @@ function codigo(s) {
   const d = (s.data ?? "").trim().split(/\s+/).map(Number);
   const hz = Number(s.frequency);
   if (d.length < 11 || d.some((x) => !Number.isInteger(x) || x <= 0) || !(hz >= 30000 && hz <= 57000)) return null;
-  let total = 0, n = 0;
-  while (n < d.length && total + d[n] <= TOPE_US) total += d[n++];
-  return `R:${hz}:${d.slice(0, n % 2 ? n : n - 1).join(".")}`; // termina en pulso
+  const mensajes = [[]];
+  d.forEach((x, i) => {
+    if (i % 2 && i > 6 && x >= PAUSA_US) mensajes.push([]);
+    mensajes.at(-1).push(x); // la pausa va al comienzo del mensaje que sigue
+  });
+  const rc5 = leerRc5(mensajes[0]);
+  if (rc5) return rc5;
+  // Quien grabó pudo mantener apretado: quedan hasta tres mensajes, enteros. Hay protocolos que alternan dos distintos.
+  const quedan = [];
+  let total = 0;
+  for (const m of mensajes.slice(0, 3)) {
+    const largo = m.reduce((a, b) => a + b, 0);
+    if (total + largo > TOPE_US) break;
+    total += largo;
+    quedan.push(...m);
+  }
+  if (quedan.length % 2 === 0) quedan.pop(); // termina en pulso
+  return quedan.length < 11 ? null : `R:${hz}:${quedan.join(".")}`;
+}
+
+/** RC5 lleva un bit que cambia en cada pulsación: repetir la grabación tal cual parecería mantener apretado. */
+function leerRc5(us) {
+  const medios = [0]; // el primer bit empieza en silencio, que no se graba
+  for (const [i, x] of us.entries()) {
+    const n = Math.round(x / 889);
+    if (n < 1 || n > 2 || Math.abs(x - n * 889) > 250) return null;
+    for (let k = 0; k < n; k++) medios.push(i % 2 ? 0 : 1);
+  }
+  if (medios.length === 27) medios.push(0);
+  if (medios.length !== 28) return null;
+  let bits = "";
+  for (let i = 0; i < 28; i += 2) {
+    if (medios[i] === medios[i + 1]) return null;
+    bits += medios[i + 1];
+  }
+  const hex = (b) => parseInt(b, 2).toString(16).toUpperCase();
+  return bits[0] === "1" ? `${bits[1] === "1" ? "RC5" : "RC5X"}:${hex(bits.slice(3, 8))}:${hex(bits.slice(8))}` : null;
 }
 
 function mando(archivo) {
@@ -90,6 +133,12 @@ function mando(archivo) {
     const n = nombres.find((x) => senales.has(x));
     if (n) r.set(Number(tecla), senales.get(n));
   }
+  const malas = new Set();
+  for (const [a, ca] of r) {
+    for (const [b, cb] of r) if (a !== b && ca === cb && !puedenCompartir(a, b)) malas.add(a);
+  }
+  if (malas.has(24) || malas.has(25)) return new Map(); // el volumen es lo que se prueba al agregar: si no es seguro, no sirve
+  for (const t of malas) if (t !== 26) r.delete(t); // no se sabe cuál de las dos es; el encendido se comprueba al agregar
   return r;
 }
 

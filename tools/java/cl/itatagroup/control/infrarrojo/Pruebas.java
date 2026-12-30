@@ -36,6 +36,11 @@ public final class Pruebas {
         ok(!Arrays.equals(Senal.leer("RC6:0:C").pulsacion(0, false), Senal.leer("RC6:0:C").pulsacion(1, false)), "RC6 marca cada pulsación nueva");
         ok(Arrays.equals(Senal.leer("SIRC:1:15").pulsacion(0, false), Senal.leer("SIRC:1:15").pulsacion(1, false)), "Sony no la marca");
 
+        Senal corta = Senal.leer("R:38000:900.450.560.450.560.450.560.450.560.450.560");
+        ok(corta.pulsacion(0, false).length == 23 && corta.pulsacion(0, true).length == 35, "una grabación de un solo mensaje se repite");
+        Senal doble = Senal.leer("R:38000:900.450.560.450.560.450.560.9000.900.450.560.450.560.450.560");
+        ok(doble.pulsacion(0, true).length == 15, "una con repeticiones va tal cual");
+
         String texto = "24=SIRC:1:12,25=R:38000:900.450.56,26=SIRC:1:15";
         ok(Mando.leer(texto).toString().equals(texto), "un control se guarda y se lee igual");
         ok(Mando.leer(texto).senal(3) == null, "botón que el control no tiene");
@@ -53,6 +58,10 @@ public final class Pruebas {
         for (Map.Entry<String, List<Mando>> marca : catalogo.entrySet()) {
             for (Mando m : marca.getValue()) {
                 for (int tecla : new int[] {Mando.ENCENDER, Mando.SUBIR, Mando.BAJAR}) ok(m.senal(tecla) != null, marca.getKey() + " sin " + tecla);
+                for (int tecla : new int[] {Mando.SUBIR, Mando.BAJAR, 164, 178}) {
+                    Senal otra = m.senal(tecla);
+                    ok(otra == null || !otra.toString().equals(m.senal(Mando.ENCENDER).toString()), marca.getKey() + ": " + tecla + " apagaría la tele");
+                }
                 for (int tecla = 0; tecla < 300; tecla++) {
                     if (m.senal(tecla) == null) continue;
                     for (boolean firme : new boolean[] {false, true}) emitible(m.senal(tecla), firme, marca.getKey() + " " + tecla);
@@ -69,7 +78,7 @@ public final class Pruebas {
             ok(us > 0, de + ": duración no positiva");
             total += us;
         }
-        ok(total < 2_000_000, de + ": Android no emite 2 segundos o más");
+        ok(total <= Senal.LARGO_US, de + ": tan largo parece mantener apretado");
         ok(p.length % 2 == 1, de + ": termina en pulso");
     }
 

@@ -10,6 +10,10 @@ import java.util.Locale;
 public final class Senal {
     /** Android no emite patrones de 2 segundos o más. */
     static final int TOPE_US = 1_900_000;
+    /** Lo más que dura una pulsación, salvo que un solo mensaje ya sea más largo. */
+    static final int LARGO_US = 400_000;
+    /** Silencio que separa dos mensajes; dentro de uno no hay ninguno tan largo. */
+    static final int PAUSA_US = 5000;
 
     private final String protocolo;
     private final int direccion, orden;
@@ -80,23 +84,30 @@ public final class Senal {
      *
      * @param vuelta en RC5 y RC6 la tele distingue una pulsación nueva de una repetida por un bit que cambia: pasar un número
      *               que aumente en cada pulsación
-     * @param firme  repite el mensaje más veces, para el encendido. No pasa de 400 ms: más largo, una tele Android lo toma como
-     *               mantener apretado
+     * @param firme  repite el mensaje más veces, para el encendido. Con 360 ms una Sony ya lo tomó como
+     *               mantener apretado (30/12/2026): por eso son pocas
      */
     public int[] pulsacion(int vuelta, boolean firme) {
-        if (grabada != null) return grabada.clone();
+        if (grabada != null && traeRepeticion()) return grabada.clone();
         Trazo t = new Trazo();
         // NEC no repite el mensaje: mientras se aprieta manda una señal corta que dice «sigue».
         boolean nec = protocolo.startsWith("NEC");
         boolean sony = protocolo.startsWith("SIRC");
-        int veces = firme ? (sony ? 8 : 3) : sony ? 4 : 2;
+        int veces = firme ? (sony ? 5 : 3) : sony ? 4 : 2;
         for (int i = 0; i < veces; i++) {
             int desde = t.total;
             if (nec && i > 0) t.mas(9000).menos(2250).mas(560);
             else mensaje(t, vuelta);
-            if (i < veces - 1) t.menos(Math.max(5000, periodo() - (t.total - desde)));
+            int largo = t.total - desde, pausa = Math.max(PAUSA_US, periodo() - largo);
+            if (i == veces - 1 || t.total + pausa + largo > LARGO_US) break;
+            t.menos(pausa);
         }
         return t.listo();
+    }
+
+    private boolean traeRepeticion() {
+        for (int i = 7; i < grabada.length; i += 2) if (grabada[i] >= PAUSA_US) return true;
+        return false;
     }
 
     /** De comienzo a comienzo de cada repetición. */
@@ -171,6 +182,12 @@ public final class Senal {
                 manchester(t, false, vuelta & 1, 1, 888);
                 manchester(t, false, direccion, 8, 444);
                 manchester(t, false, o, 8, 444);
+                break;
+            case "R":
+                for (int i = 0; i < grabada.length; i++) {
+                    if (i % 2 == 0) t.mas(grabada[i]);
+                    else t.menos(grabada[i]);
+                }
                 break;
             default:
                 throw new IllegalStateException(protocolo);
