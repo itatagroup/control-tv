@@ -68,7 +68,7 @@
   <string name="solo_infrarrojo">Sin Wi-Fi: solo la tele</string>
   <string name="cambiar_nombre">Cambiar el nombre</string>
   <string name="cambiar_nombre_lugar">Cambiar el nombre del lugar</string>
-  <string name="nombre_usado">Ya hay un aparato con ese nombre</string>
+  <string name="nombre_usado">Ese nombre ya está en uso</string>
   <string name="editar_infrarrojo">%1$s · por infrarrojo</string>
   <string name="editar_wifi">%1$s · por Wi-Fi</string>
   <string name="adelantar">Poner antes de %1$s</string>
@@ -85,6 +85,7 @@
   <string name="quitar_bluetooth_detalle">Si el Wi-Fi falla, no responderá. Puede volver a agregarlo.</string>
   <string name="quitar_infrarrojo_detalle">Para volver a usarla habrá que repetir la prueba de códigos.</string>
   <string name="quitar_wifi_detalle">Para volver a usarlo habrá que emparejarlo de nuevo.</string>
+  <string name="codigos_cambiados">Listo: «%1$s» usa los códigos nuevos.</string>
   <string name="infrarrojo_listo_sin_encendido">%1$s quedó agregada, sin el botón de encender.</string>
   <string name="borrar_lugar">Borrar este lugar</string>
   <string name="borrar_titulo">¿Borrar «%1$s»?</string>

@@ -252,7 +252,7 @@ public final class Principal extends Activity {
     private void mostrarEstado() {
         Lugares.Lugar l = lugares.actual();
         if (l == null) estado.setText(R.string.sin_lugar);
-        else if (l.wifi() == null) estado.setText(getString(R.string.por_infrarrojo, l.infrarrojo().marca));
+        else if (l.wifi() == null) estado.setText(getString(R.string.por_infrarrojo, l.infrarrojo().nombre));
         else if (estadoWifi != null) estado.setText(estadoWifi);
         else if (bluetooth != null && equipo.bt != null && !ControlBt.permitido(this)) estado.setText(R.string.sin_permiso_bt);
         else estado.setText(porBluetooth() ? R.string.por_bluetooth : l.infrarrojo() == null ? R.string.sin_conexion : R.string.solo_infrarrojo);
@@ -809,7 +809,7 @@ public final class Principal extends Activity {
     private String describir(Lugares.Lugar l) {
         Lugares.Aparato a = l.aparatos.get(0);
         if (l.aparatos.size() > 1) return String.join(" · ", l.nombres(null));
-        return a.tele == null ? getString(R.string.por_infrarrojo, a.marca) : getString(R.string.solo_wifi, a.tele.ip);
+        return a.tele == null ? getString(R.string.por_infrarrojo, a.nombre) : getString(R.string.solo_wifi, a.tele.ip);
     }
 
     private void usar(Lugares.Lugar l) {
@@ -840,6 +840,7 @@ public final class Principal extends Activity {
             Senal encender = mando.senal(Mando.ENCENDER);
             AlertDialog.Builder b = new AlertDialog.Builder(this).setPositiveButton(R.string.seguir, null)
                     .setMessage(getString(encender == null ? R.string.infrarrojo_listo_sin_encendido : R.string.infrarrojo_listo, a.nombre));
+            if (cual != null) b.setMessage(getString(R.string.codigos_cambiados, a.nombre));
             if (encender != null) b.setNeutralButton(R.string.encender_tele, (d, i) -> emisor.pulsar(encender, true, false));
             mostrar(b);
         });
@@ -903,7 +904,9 @@ public final class Principal extends Activity {
         List<String> textos = new ArrayList<>();
         List<Runnable> acciones = new ArrayList<>();
         textos.add(getString(R.string.cambiar_nombre));
-        acciones.add(() -> cambiarNombre(R.string.cambiar_nombre, a.nombre, l.nombres(a), n -> a.nombre = n));
+        List<String> usados = l.nombres(a);
+        usados.add(getString(R.string.juntos)); // es el otro botón de la fila
+        acciones.add(() -> cambiarNombre(R.string.cambiar_nombre, a.nombre, usados, n -> a.nombre = n));
         if (l.aparatos.indexOf(a) > 0) {
             textos.add(getString(R.string.adelantar, l.aparatos.get(l.aparatos.indexOf(a) - 1).nombre));
             acciones.add(() -> {
