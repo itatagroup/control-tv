@@ -71,6 +71,8 @@ public final class Principal extends Activity {
     /** Cambia en cada búsqueda: los avisos de una anterior se descartan. */
     private int busquedaBt;
     private final Runnable abrirBluetooth = this::abrirBluetooth;
+    /** Encender «Juntos» en cuanto conecte lo recién marcado. */
+    private Runnable alConectar;
     /** Lo que falta mandarle al equipo después de encender o apagar la tele. */
     private Runnable trasLaTele;
     private Buscador buscador;
@@ -157,6 +159,7 @@ public final class Principal extends Activity {
 
     /** Apagó y salió o cambió enseguida: que el equipo no quede encendido. */
     private void mandarPendiente() {
+        noEsperar();
         if (trasLaTele == null) return;
         interfaz.removeCallbacks(trasLaTele);
         trasLaTele.run();
@@ -164,6 +167,7 @@ public final class Principal extends Activity {
 
     /** Deja abiertas las conexiones que pide el lugar en uso y cierra las demás. Las que ya están no se tocan. */
     private void conectar() {
+        noEsperar(); // cambió el lugar, el aparato o el reparto
         if (emparejando) return;
         Lugares.Lugar l = lugares.actual();
         List<Lugares.Aparato> quedan = visible && l != null ? l.porWifi() : new ArrayList<>();
@@ -455,7 +459,7 @@ public final class Principal extends Activity {
         List<Lugares.Aparato> r = new ArrayList<>();
         if (l == null) return r;
         Lugares.Aparato a = l.elegido();
-        if (a == null && esVolumen(codigo) && algunoTiene(l.volumen(), codigo)) return l.volumen();
+        if (a == null && esVolumen(codigo)) return l.volumen();
         if (a == null) a = soloDeTele(codigo) ? l.tele() : l.flechas();
         if (a != null && !(soloDeTele(codigo) && a.tele != null)) r.add(a);
         return r;
@@ -585,7 +589,13 @@ public final class Principal extends Activity {
         return false;
     }
 
+    private void noEsperar() {
+        if (alConectar != null) interfaz.removeCallbacks(alConectar);
+        alConectar = null;
+    }
+
     private void encenderOApagar() {
+        noEsperar();
         Lugares.Lugar l = lugares.actual();
         if (l == null) {
             avisarCorto(R.string.sin_lugar);
@@ -602,10 +612,12 @@ public final class Principal extends Activity {
 
     /** Lo recién marcado puede estar conectándose todavía: se le da un rato para que no se quede sin la orden. */
     private void encenderAlConectar(Lugares.Lugar l, int faltan) {
-        if (!visible || l != lugares.actual() || l.elegido() != null) return;
+        noEsperar();
         for (Lugares.Aparato a : l.encendido()) {
             if (faltan == 0 || a.tele == null || conectada(a) || a == equipo && porBluetooth()) continue;
-            interfaz.postDelayed(() -> encenderAlConectar(l, faltan - 1), ESPERA_MS);
+            if (faltan == ESPERAS) avisarCorto(R.string.conectando);
+            alConectar = () -> encenderAlConectar(l, faltan - 1);
+            interfaz.postDelayed(alConectar, ESPERA_MS);
             return;
         }
         encenderOApagar();

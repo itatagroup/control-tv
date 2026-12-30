@@ -158,10 +158,11 @@ final class Lugares {
             a.nombre = libre(a.nombre, nombres(null));
             aparatos.add(a);
             if (encendido != null && a.mando != null && !a.barra) encendido.add(a);
-            if (a.barra) volumen = null;
+            if (a.barra) volumen = new ArrayList<>(Collections.singletonList(a));
             preguntado = false;
-            boolean juntos = a.barra ? primero(true) != null || primeraTele() != null : aparatos.size() == 2 && primero(true) != null && primero(false) != null;
-            elegido = juntos ? null : a;
+            boolean complementa = barra() != null ? primero(true) != null || primeraTele() != null
+                    : aparatos.size() == 2 && primero(true) != null && primeraTele() != null;
+            elegido = complementa && juntos().contains(a) ? null : a;
         }
 
         /** Lo que llevaba en «Juntos» vuelve a la propuesta. */
@@ -369,10 +370,9 @@ final class Lugares {
             a.tele = t;
             donde = destino == null ? new Lugar(t.nombre) : destino;
             donde.agregar(a);
-        }
+        } else if (huellaAnterior == null && donde.principal() != a) donde.elegir(a); // lo acaban de agregar, aunque ya estuviera
         // Agregado a mano solo se sabe la IP: el nombre con que ya se lo encontraba en la red sirve más.
         a.tele = t.nombre.equals(t.ip) ? new Tele(a.tele.nombre, t.ip, t.huella) : t;
-        if (huellaAnterior == null && donde.principal() != a) donde.elegir(a); // lo acaban de agregar, aunque ya estuviera
         if (destino == null || destino == donde) usar(donde);
         else mover(a, donde, destino);
         return a;
