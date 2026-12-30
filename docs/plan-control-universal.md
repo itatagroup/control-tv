@@ -3,7 +3,8 @@
 Pedido (30/12/2026): que la app controle más cosas y no solo por Wi-Fi; encender la tele o el stick con el infrarrojo del
 teléfono, y usar también Bluetooth. «La idea es un control universal».
 
-Estado: **H0 hecho el 30/12/2026** (falta la Philips, que está en otra pieza). Sigue H1. Nada construido en la app.
+Estado: **H0 a H3 hechos el 30/12/2026** en `dev`, sin publicar. Falta probar la Philips (está en otra pieza). Sigue H4, que necesita
+el visto bueno para publicar.
 
 ## Decisiones (30/12/2026)
 
@@ -11,6 +12,8 @@ Estado: **H0 hecho el 30/12/2026** (falta la Philips, que está en otra pieza). 
 |---|---|
 | ¿Cómo se organiza? | **Por lugar**: una pantalla junta la tele y el stick; cada botón va al aparato que corresponde. |
 | ¿Qué aparatos? | **Solo tele y stick por ahora**. Sonido, cable, aire y otros quedan para después; el diseño no los cierra. |
+| ¿Dónde se agrega cada cosa? | **Todo en «Agregar»** (tele, equipo, Bluetooth, otro lugar), tras probarlo en H2: escondido en «Editar este lugar» no se encontraba. «Editar» queda para cambiar y quitar. |
+| ¿Cómo se agrega una tele? | Una pregunta por paso, **con vuelta atrás**, y el encendido al final: al probarlo la tele se apaga y las demás preguntas la necesitan encendida. |
 | ¿De dónde salen los códigos? | **Dentro de la app**, sin internet. Base: [Flipper-IRDB](https://github.com/Lucaslhm/Flipper-IRDB) (CC0). |
 
 ## Lo comprobado (30/12/2026)
@@ -37,7 +40,7 @@ pantalla, desde Android 9, y hay teléfonos que no lo permiten.
 |---|---|---|
 | Encender | Tele y stick | Infrarrojo a la tele; ella despierta al stick por HDMI (CEC) |
 | Volumen, silencio, entrada | Tele | Infrarrojo; si no hay, Wi-Fi del stick como hoy |
-| Flechas, OK, atrás, inicio, reproducción | Stick | Wi-Fi; si se corta, Bluetooth, o infrarrojo a través de la tele |
+| Flechas, OK, atrás, inicio, reproducción | Stick | Wi-Fi; si se corta, Bluetooth |
 | Texto y abrir apps | Stick | Solo Wi-Fi |
 
 - Las teles ya emparejadas pasan solas a ser un lugar cada una: no se vuelve a emparejar. Un teléfono sin infrarrojo ve la
@@ -47,8 +50,9 @@ pantalla, desde Android 9, y hay teléfonos que no lo permiten.
 - Una herramienta en `tools/` lee la base en una versión fija y genera un solo archivo en `res/raw`: solo teles y botones
   conocidos, sin repetidos. Queda anotado el commit de origen.
 - `transmit` bloquea y admite menos de 2 segundos por envío: va en su propio hilo, y mantener apretado repite envíos cortos.
-- Encender suele ser el mismo código que apagar. Si la marca tiene códigos separados se usan esos; si no, la app **no dice** si
-  quedó encendida. Encender tele y stick juntos puede cruzarlos: siempre hay también un botón para cada uno.
+- Encender es el mismo código que apagar: casi ningún control de la base trae los dos por separado, así que se usa solo el que
+  alterna y la app **no dice** si la tele quedó encendida. Con tele y equipo en un lugar, el toque es de la tele y mantener
+  apretado deja elegir: mandar los dos a la vez los cruzaría.
 - Permisos nuevos: `TRANSMIT_IR` (no pregunta) y `BLUETOOTH_CONNECT` (se pide solo al agregar Bluetooth). El emisor se declara
   opcional, para que la app se instale igual en teléfonos sin él.
 
@@ -92,6 +96,16 @@ genera con un comando; la Sony y la Philips responden a encender, volumen, silen
 **Control de calidad**: cada botón diez veces por tele, a distancia normal, contando fallos; mantener apretado el volumen.
 **No incluye**: cambios en la pantalla de hoy.
 
+**Resultado (HECHO)**: 13 protocolos y 224 controles de 102 marcas (131 KB), que genera `node tools/importar-codigos.mjs <carpeta>`.
+De los protocolos, 9 coinciden con grabaciones reales de la base (948 comparadas); RC5X, SIRC15, SIRC20 y NEC42 no tienen con qué
+compararse. En la Sony: 30 de 30 flechas recibidas, medidas por CEC. A más de dos pulsaciones por segundo se perdieron 3 de 16.
+
+- Una pulsación de 360 ms ya cuenta como mantener apretado: el envío reforzado del encendido quedó en 5 mensajes.
+- La base trae errores de captura (la entrada con el código de apagar, cuatro flechas iguales): el importador descarta los
+  botones que repiten un código sin razón.
+- Grabaciones: se separan por silencios de 6 ms o más (Zenith usa 5 ms dentro del mensaje); las de RC5 y NEC se convierten, porque
+  repetirlas tal cual parecería otra cosa; Pioneer manda dos mensajes distintos por botón y se deja grabado.
+
 ### H2 — Lugares y agregar una tele por infrarrojo
 
 Agregar: elegir marca, apuntar, probar un código y responder «¿Reaccionó la tele?» hasta dar con el correcto.
@@ -101,12 +115,23 @@ al stick sin cambiar de pantalla.
 sigue respondiendo por infrarrojo); marca sin código que sirva; borrar un aparato y un lugar.
 **No incluye**: Bluetooth ni encender el stick.
 
+**Resultado (HECHO)**: probado en el teléfono y la Sony reales: actualización desde la 0.2.3 sin volver a emparejar, tele agregada con
+el asistente, y volumen, silencio y encendido por infrarrojo con las flechas por Wi-Fi.
+
 ### H3 — Bluetooth y encender el stick
 
 Según H0: encender va por infrarrojo a la tele y CEC. Bluetooth sirve con el stick despierto, no para despertarlo.
 **Hecho**: con el Wi-Fi del teléfono apagado las flechas siguen funcionando, y «Encender» deja tele y stick listos.
 **Control de calidad**: permiso negado, Bluetooth apagado, salir de la app y volver, otro teléfono ya emparejado, cambio de vía a
 mitad de uso.
+
+**Resultado (HECHO)**: con el Wi-Fi del teléfono cortado pasa sola a Bluetooth en unos 12 segundos y las pulsaciones de prueba
+llegaron en orden y sin quedar pegadas; al volver el Wi-Fi lo retoma en 4 segundos. «Encender» apagó y encendió la Sony con el stick de
+vuelta en pantalla. En esa prueba el stick no llegó a dormirse; despertarlo dormido es lo medido en H0 (2 de 2).
+
+- Se conecta por Bluetooth solo mientras no hay Wi-Fi: Android permite este uso únicamente con la app en pantalla.
+- El equipo se elige en la lista de Android (`CompanionDeviceManager`), que no exige permiso de ubicación ni de búsqueda.
+- Pasar las flechas por la tele (CEC) se descartó: cubre menos botones que el Bluetooth y depende de la puntería.
 
 ### H4 — Publicar la 0.3.0
 
