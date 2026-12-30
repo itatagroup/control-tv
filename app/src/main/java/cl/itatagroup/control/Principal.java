@@ -27,6 +27,8 @@ import java.util.List;
 import java.util.Map;
 
 import cl.itatagroup.actualizacion.Actualizador;
+import cl.itatagroup.control.infrarrojo.Mando;
+import cl.itatagroup.control.infrarrojo.Senal;
 import cl.itatagroup.control.protocolo.Conexion;
 import cl.itatagroup.control.protocolo.Emparejador;
 import cl.itatagroup.control.protocolo.Identidad;
@@ -39,7 +41,9 @@ public final class Principal extends Activity {
 
     private final Handler interfaz = new Handler(Looper.getMainLooper());
     private final Runnable reconectar = this::conectar;
-    private Teles teles;
+    private Lugares lugares;
+    private Emisor emisor;
+    private Asistente asistente;
     private Buscador buscador;
     private Conexion conexion;
     private Emparejador emparejador;
@@ -51,6 +55,7 @@ public final class Principal extends Activity {
     private TextView nombre, estado;
     /** Cambia al empezar o cancelar un emparejamiento: lo que llegue de uno anterior se descarta. */
     private int intento;
+    private final List<View> teclas = new ArrayList<>();
     private boolean visible, conectada, encendida, emparejando;
     /** Veces seguidas que la tele colgó sin decir nada. */
     private int rechazos;
@@ -62,12 +67,15 @@ public final class Principal extends Activity {
         setContentView(R.layout.principal);
         nombre = findViewById(R.id.nombre);
         estado = findViewById(R.id.estado);
-        teles = new Teles(this);
+        lugares = new Lugares(this);
+        emisor = new Emisor(this);
+        asistente = new Asistente(this, emisor);
         buscador = new Buscador(this, this::cambiaronEncontradas);
         prepararBotones((ViewGroup) findViewById(android.R.id.content));
-        findViewById(R.id.tele).setOnClickListener(v -> elegirTele());
+        findViewById(R.id.tele).setOnClickListener(v -> elegirLugar());
         findViewById(R.id.enviar).setOnClickListener(v -> enviarTexto());
         findViewById(R.id.encender).setOnClickListener(v -> encenderOApagar());
+        findViewById(R.id.encender).setOnLongClickListener(v -> elegirQueEncender());
         actualizador = new Actualizador(this, "itatagroup/control-tv", "control-android", "ControlTV");
         findViewById(R.id.actualizar).setOnClickListener(v -> buscarActualizacion());
         findViewById(R.id.buscar).setOnClickListener(v -> buscarEnYoutube());
@@ -82,11 +90,12 @@ public final class Principal extends Activity {
         visible = true;
         buscador.empezar();
         conectar();
-        if (teles.actual() == null && (dialogo == null || !dialogo.isShowing())) elegirTele();
+        if (lugares.actual() == null && (dialogo == null || !dialogo.isShowing())) elegirLugar();
     }
 
     @Override protected void onStop() {
         visible = false;
+        asistente.parar();
         buscador.parar();
         desconectar();
         if (esperaVersion != null) esperaVersion.dismiss();
@@ -96,6 +105,7 @@ public final class Principal extends Activity {
     @Override protected void onDestroy() {
         cancelarEmparejamiento();
         if (dialogo != null) dialogo.dismiss();
+        emisor.cerrar();
         super.onDestroy();
     }
 
@@ -111,15 +121,15 @@ public final class Principal extends Activity {
     private void conectar() {
         if (emparejando) return;
         desconectar();
-        Teles.Tele t = teles.actual();
-        nombre.setText(t == null ? getString(R.string.app_name) : t.nombre);
-        estado.setText(t == null ? R.string.sin_tele : R.string.conectando);
+        Lugares.Lugar lugar = lugares.actual();
+        mostrarLugar(lugar);
+        Lugares.Tele t = lugar == null ? null : lugar.tele;
         if (t == null || !visible) return;
         String vista = buscador.encontradas.get(t.nombre);
         final String ip = ipEnUso = vista == null ? t.ip : vista;
         final Identidad identidad;
         try {
-            identidad = teles.identidad(); // ya existe: se creó al emparejar
+            identidad = lugares.identidad(); // ya existe: se creó al emparejar
         } catch (GeneralSecurityException e) {
             estado.setText(String.valueOf(e.getMessage()));
             return;
@@ -138,7 +148,7 @@ public final class Principal extends Activity {
                     rechazos = 0;
                     if (!ip.equals(t.ip)) { // la huella ya confirmó que es ella
                         t.ip = ip;
-                        teles.guardar();
+                        lugares.guardar();
                     }
                     estado.setText(R.string.conectada);
                 });
@@ -162,11 +172,11 @@ public final class Principal extends Activity {
                     conectada = false;
                     rechazos = motivo == Conexion.Motivo.COLGO ? rechazos + 1 : 0;
                     boolean sinPermiso = motivo == Conexion.Motivo.SIN_PERMISO || rechazos >= RECHAZOS;
-                    estado.setText(sinPermiso ? R.string.sin_permiso : R.string.sin_conexion);
+                    estado.setText(sinPermiso ? R.string.sin_permiso : lugar.mando == null ? R.string.sin_conexion : R.string.solo_infrarrojo);
                     if (sinPermiso) {
                         rechazos = 0;
                         // Con otro cuadro abierto no se lo pisa: queda el texto, y al tocar la tele se vuelve a intentar.
-                        if (dialogo == null || !dialogo.isShowing()) ofrecerEmparejar(new Teles.Tele(t.nombre, ip, t.huella));
+                        if (dialogo == null || !dialogo.isShowing()) ofrecerEmparejar(lugar, new Lugares.Tele(t.nombre, ip, t.huella));
                     } else interfaz.postDelayed(reconectar, REINTENTAR_MS);
                 });
             }
@@ -174,9 +184,28 @@ public final class Principal extends Activity {
         conexion.abrir();
     }
 
+    /** Los botones y textos que corresponden a lo que hay en el lugar. */
+    private void mostrarLugar(Lugares.Lugar l) {
+        boolean wifi = l != null && l.tele != null, infrarrojo = l != null && l.mando != null;
+        nombre.setText(l == null ? getString(R.string.app_name) : l.nombre);
+        if (l == null) estado.setText(R.string.sin_lugar);
+        else if (wifi) estado.setText(R.string.conectando);
+        else estado.setText(getString(R.string.por_infrarrojo, l.marca));
+        // Abrir apps y escribir solo se puede por Wi-Fi; en su sitio van los canales.
+        boolean soloInfrarrojo = infrarrojo && !wifi;
+        findViewById(R.id.fila_apps).setVisibility(soloInfrarrojo ? View.GONE : View.VISIBLE);
+        findViewById(R.id.fila_texto).setVisibility(soloInfrarrojo ? View.GONE : View.VISIBLE);
+        findViewById(R.id.fila_canales).setVisibility(soloInfrarrojo ? View.VISIBLE : View.GONE);
+        findViewById(R.id.entrada).setVisibility(infrarrojo ? View.VISIBLE : View.GONE);
+        for (View v : teclas) {
+            boolean sirve = l == null || wifi && !soloDeTele(tecla(v)) || infrarrojo && l.mando.senal(tecla(v)) != null;
+            v.setAlpha(sirve ? 1 : 0.35f);
+        }
+    }
+
     /** El router puede cambiarle la IP a la tele: se la reconoce por nombre, y la huella confirma que es ella. */
     private void cambiaronEncontradas() {
-        Teles.Tele t = teles.actual();
+        Lugares.Tele t = lugares.actual() == null ? null : lugares.actual().tele;
         String ip = t == null ? null : buscador.encontradas.get(t.nombre);
         if (ip != null && !ip.equals(ipEnUso) && !conectada) {
             conectar(); // toma la IP nueva
@@ -190,13 +219,34 @@ public final class Principal extends Activity {
         for (int i = 0; i < grupo.getChildCount(); i++) {
             View v = grupo.getChildAt(i);
             String tag = v.getTag() instanceof String ? (String) v.getTag() : "";
-            if (tag.startsWith("tecla:")) prepararTecla(v, Integer.parseInt(tag.substring(6)));
+            if (tag.startsWith("tecla:")) {
+                teclas.add(v);
+                prepararTecla(v, tecla(v));
+            }
             else if (tag.startsWith("app:")) {
                 v.setOnClickListener(x -> {
                     if (hayConexion()) conexion.abrirEnlace(tag.substring(4));
                 });
             } else if (v instanceof ViewGroup) prepararBotones((ViewGroup) v);
         }
+    }
+
+    private static int tecla(View v) {
+        return Integer.parseInt(((String) v.getTag()).substring(6));
+    }
+
+    /** Cambiar de entrada o de canal no existe en un equipo por Wi-Fi: es de la tele. */
+    private static boolean soloDeTele(int codigo) {
+        return codigo == KeyEvent.KEYCODE_TV_INPUT || codigo == KeyEvent.KEYCODE_CHANNEL_UP || codigo == KeyEvent.KEYCODE_CHANNEL_DOWN;
+    }
+
+    /** El código infrarrojo si esa tecla va a la tele por esa vía; null si va por Wi-Fi o no va. */
+    private Senal porInfrarrojo(int codigo) {
+        Lugares.Lugar l = lugares.actual();
+        if (l == null || l.mando == null) return null;
+        boolean deLaTele = soloDeTele(codigo) || codigo == KeyEvent.KEYCODE_VOLUME_UP || codigo == KeyEvent.KEYCODE_VOLUME_DOWN
+                || codigo == KeyEvent.KEYCODE_VOLUME_MUTE;
+        return l.tele == null || deLaTele ? l.mando.senal(codigo) : null;
     }
 
     private void prepararTecla(View v, int codigo) {
@@ -209,11 +259,13 @@ public final class Principal extends Activity {
             private Conexion larga;
             private final Runnable alMantener = new Runnable() {
                 @Override public void run() {
-                    if (!conectada) return;
+                    Senal s = porInfrarrojo(codigo);
+                    if (s == null && !conectada) return;
                     if (repite) {
-                        conexion.tecla(codigo, Conexion.CORTA);
+                        if (s != null) emisor.pulsar(s, false, true);
+                        else conexion.tecla(codigo, Conexion.CORTA);
                         interfaz.postDelayed(this, REPETIR_CADA_MS);
-                    } else {
+                    } else if (s == null) { // por infrarrojo no hay «mantener»: se manda al soltar
                         v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
                         larga = conexion;
                         larga.tecla(codigo, Conexion.INICIO_LARGA);
@@ -249,24 +301,52 @@ public final class Principal extends Activity {
     }
 
     private void corta(int codigo) {
-        if (hayConexion()) conexion.tecla(codigo, Conexion.CORTA);
+        Senal s = porInfrarrojo(codigo);
+        Lugares.Lugar l = lugares.actual();
+        if (s != null) emisor.pulsar(s, false, false);
+        else if (l != null && l.mando != null && (l.tele == null || soloDeTele(codigo))) avisarCorto(R.string.sin_boton);
+        else if (hayConexion()) conexion.tecla(codigo, Conexion.CORTA);
+    }
+
+    private void avisarCorto(int texto) {
+        Toast.makeText(this, texto, Toast.LENGTH_SHORT).show();
     }
 
     private boolean hayConexion() {
-        if (!conectada) Toast.makeText(this, R.string.sin_conectar, Toast.LENGTH_SHORT).show();
+        if (!conectada) avisarCorto(lugares.actual() == null ? R.string.sin_lugar : R.string.sin_conectar);
         return conectada;
     }
 
-    /** Apagar se confirma: hay equipos que cortan el Wi-Fi al dormirse y después no hay cómo despertarlos. */
+    /** Con una tele por infrarrojo el botón es de ella; mantenerlo apretado deja elegir. */
     private void encenderOApagar() {
+        Lugares.Lugar l = lugares.actual();
+        if (l != null && l.mando != null) emisor.pulsar(l.mando.senal(Mando.ENCENDER), true, false);
+        else encenderOApagarEquipo();
+    }
+
+    private boolean elegirQueEncender() {
+        Lugares.Lugar l = lugares.actual();
+        if (l == null || l.mando == null || l.tele == null) return false;
+        mostrar(new AlertDialog.Builder(this).setTitle(R.string.encender)
+                .setItems(new String[] {getString(R.string.la_tele, l.marca), getString(R.string.el_equipo, l.tele.nombre)}, (d, i) -> {
+                    if (i == 0) encenderOApagar();
+                    else encenderOApagarEquipo();
+                }));
+        return true;
+    }
+
+    /** Apagar se confirma: hay equipos que cortan el Wi-Fi al dormirse y después no hay cómo despertarlos. */
+    private void encenderOApagarEquipo() {
         if (!hayConexion()) return;
         if (!encendida) {
-            corta(KeyEvent.KEYCODE_POWER);
+            conexion.tecla(KeyEvent.KEYCODE_POWER, Conexion.CORTA);
             return;
         }
         mostrar(new AlertDialog.Builder(this).setTitle(R.string.apagar_titulo).setMessage(R.string.apagar_detalle)
                 .setNegativeButton(R.string.cancelar, null)
-                .setPositiveButton(R.string.apagar, (d, i) -> corta(KeyEvent.KEYCODE_POWER)));
+                .setPositiveButton(R.string.apagar, (d, i) -> {
+                    if (hayConexion()) conexion.tecla(KeyEvent.KEYCODE_POWER, Conexion.CORTA);
+                }));
     }
 
     private void enviarTexto() {
@@ -280,7 +360,7 @@ public final class Principal extends Activity {
     private void buscarEnYoutube() {
         EditText campo = findViewById(R.id.texto);
         if (campo.length() == 0) {
-            Toast.makeText(this, R.string.escriba_antes, Toast.LENGTH_SHORT).show();
+            avisarCorto(R.string.escriba_antes);
             campo.requestFocus();
             return;
         }
@@ -291,52 +371,75 @@ public final class Principal extends Activity {
 
     /** Los botones de volumen del teléfono mueven el de la tele. */
     @Override public boolean onKeyDown(int codigo, KeyEvent e) {
-        if (conectada && (codigo == KeyEvent.KEYCODE_VOLUME_UP || codigo == KeyEvent.KEYCODE_VOLUME_DOWN)) {
-            conexion.tecla(codigo, Conexion.CORTA);
-            return true;
+        if (codigo == KeyEvent.KEYCODE_VOLUME_UP || codigo == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            Senal s = porInfrarrojo(codigo);
+            if (s != null) emisor.pulsar(s, false, e.getRepeatCount() > 0);
+            else if (conectada) conexion.tecla(codigo, Conexion.CORTA);
+            if (s != null || conectada) return true;
         }
         return super.onKeyDown(codigo, e);
     }
 
-    // --- elegir y emparejar ---
+    // --- lugares ---
 
-    private void elegirTele() {
-        List<Teles.Tele> opciones = new ArrayList<>();
-        ArrayAdapter<String> textos = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1);
-        AlertDialog.Builder b = new AlertDialog.Builder(this)
-                .setTitle(R.string.elegir_tele)
-                .setAdapter(textos, (d, i) -> {
-                    Teles.Tele t = opciones.get(i);
-                    if (t.huella == null) {
-                        emparejar(t);
-                    } else {
-                        rechazos = 0;
-                        teles.usar(t);
-                        conectar();
-                    }
-                })
-                .setPositiveButton(R.string.otra_ip, (d, i) -> pedirIp());
-        Teles.Tele actual = teles.actual();
-        if (actual != null) {
-            b.setNeutralButton(R.string.olvidar, (d, i) -> {
-                rechazos = 0;
-                teles.olvidar(actual);
-                conectar();
-            });
+    /** Los lugares guardados y los equipos nuevos que se vean en la red. */
+    private void elegirLugar() {
+        AlertDialog.Builder b = new AlertDialog.Builder(this).setPositiveButton(R.string.agregar, (d, i) -> agregar());
+        Lugares.Lugar actual = lugares.actual();
+        if (actual != null) b.setNeutralButton(R.string.editar_lugar, (d, i) -> editar(actual));
+        elegir(b, R.string.elegir_lugar, null, true);
+    }
+
+    private void agregar() {
+        if (!emisor.hay()) {
+            elegirEquipo(null);
+            return;
         }
-        mostrar(b);
-        AlertDialog este = dialogo;
+        mostrar(new AlertDialog.Builder(this).setTitle(R.string.agregar)
+                .setItems(new String[] {getString(R.string.agregar_wifi), getString(R.string.agregar_infrarrojo)}, (d, i) -> {
+                    if (i == 0) elegirEquipo(null);
+                    else ponerInfrarrojo(null);
+                }).setNegativeButton(R.string.cancelar, null));
+    }
+
+    /** @param destino el lugar que recibe el equipo, o null para uno nuevo */
+    private void elegirEquipo(Lugares.Lugar destino) {
+        elegir(new AlertDialog.Builder(this).setPositiveButton(R.string.otra_ip, (d, i) -> pedirIp(destino))
+                .setNegativeButton(R.string.cancelar, null), R.string.elegir_equipo, destino, false);
+    }
+
+    /** Una lista que crece a medida que aparecen equipos en la red. Con {@code conLugares} empieza por los guardados. */
+    private void elegir(AlertDialog.Builder b, int titulo, Lugares.Lugar destino, boolean conLugares) {
+        List<Runnable> acciones = new ArrayList<>();
+        ArrayAdapter<String> textos = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1);
+        AlertDialog este = mostrar(b.setTitle(titulo).setAdapter(textos, (d, i) -> acciones.get(i).run()));
+        if (este == null) return;
         alEncontrar = () -> {
-            opciones.clear();
-            opciones.addAll(teles.lista);
-            for (Map.Entry<String, String> e : buscador.encontradas.entrySet()) {
-                boolean conocida = false;
-                for (Teles.Tele t : teles.lista) conocida |= t.nombre.equals(e.getKey()) || t.ip.equals(e.getValue());
-                if (!conocida) opciones.add(new Teles.Tele(e.getKey(), e.getValue(), null));
-            }
+            acciones.clear();
             textos.clear();
-            for (Teles.Tele t : opciones) textos.add(t.nombre.equals(t.ip) ? t.ip : t.nombre + "\n" + t.ip);
-            este.setTitle(opciones.isEmpty() ? R.string.buscando : R.string.elegir_tele);
+            for (Lugares.Lugar l : lugares.lista) {
+                if (conLugares) {
+                    textos.add(l.nombre + "\n" + describir(l));
+                    acciones.add(() -> usar(l));
+                } else if (l.tele != null && destino != null && l != destino) { // ya emparejado: se puede mover
+                    textos.add(l.tele.nombre + "\n" + l.tele.ip);
+                    acciones.add(() -> {
+                        rechazos = 0;
+                        lugares.ponerTele(destino, l.tele, null);
+                        conectar();
+                    });
+                }
+            }
+            for (Map.Entry<String, String> e : buscador.encontradas.entrySet()) {
+                boolean conocido = false;
+                for (Lugares.Lugar l : lugares.lista) {
+                    conocido |= l.tele != null && (l.tele.nombre.equals(e.getKey()) || l.tele.ip.equals(e.getValue()));
+                }
+                if (conocido) continue;
+                textos.add(e.getKey() + "\n" + (conLugares ? getString(R.string.nuevo, e.getValue()) : e.getValue()));
+                acciones.add(() -> emparejar(destino, new Lugares.Tele(e.getKey(), e.getValue(), null)));
+            }
+            este.setTitle(acciones.isEmpty() ? R.string.buscando : titulo);
         };
         alEncontrar.run();
         este.setOnDismissListener(d -> {
@@ -344,11 +447,94 @@ public final class Principal extends Activity {
         });
     }
 
-    private void pedirIp() {
+    private String describir(Lugares.Lugar l) {
+        if (l.mando == null) return getString(R.string.solo_wifi, l.tele.ip);
+        String ir = getString(R.string.por_infrarrojo, l.marca);
+        return l.tele == null ? ir : ir + " · " + getString(R.string.por_wifi, l.tele.nombre);
+    }
+
+    private void usar(Lugares.Lugar l) {
+        rechazos = 0;
+        lugares.usar(l);
+        conectar();
+    }
+
+    private void ponerInfrarrojo(Lugares.Lugar destino) {
+        asistente.empezar((marca, mando) -> {
+            Lugares.Lugar l = destino == null ? new Lugares.Lugar(marca) : destino;
+            l.marca = marca;
+            l.mando = mando;
+            usar(l);
+            avisar(getString(R.string.infrarrojo_listo, marca));
+        });
+    }
+
+    private void editar(Lugares.Lugar l) {
+        List<String> textos = new ArrayList<>();
+        List<Runnable> acciones = new ArrayList<>();
+        textos.add(getString(R.string.cambiar_nombre));
+        acciones.add(() -> cambiarNombre(l));
+        if (emisor.hay()) {
+            textos.add(l.mando == null ? getString(R.string.agregar_infrarrojo) : getString(R.string.cambiar_infrarrojo, l.marca));
+            acciones.add(() -> ponerInfrarrojo(l));
+        }
+        if (l.tele == null) {
+            textos.add(getString(R.string.agregar_wifi));
+            acciones.add(() -> elegirEquipo(l));
+        }
+        if (l.tele != null && l.mando != null) {
+            textos.add(getString(R.string.quitar_infrarrojo, l.marca));
+            acciones.add(() -> {
+                l.mando = null;
+                l.marca = null;
+                usar(l);
+            });
+            textos.add(getString(R.string.quitar_wifi, l.tele.nombre));
+            acciones.add(() -> {
+                l.tele = null;
+                usar(l);
+            });
+        }
+        textos.add(getString(R.string.borrar_lugar));
+        acciones.add(() -> mostrar(new AlertDialog.Builder(this).setTitle(getString(R.string.borrar_titulo, l.nombre))
+                .setMessage(R.string.borrar_detalle).setNegativeButton(R.string.cancelar, null)
+                .setPositiveButton(R.string.borrar_lugar, (d, i) -> {
+                    rechazos = 0;
+                    lugares.borrar(l);
+                    conectar();
+                    if (lugares.actual() == null) elegirLugar();
+                })));
+        mostrar(new AlertDialog.Builder(this).setTitle(l.nombre)
+                .setItems(textos.toArray(new String[0]), (d, i) -> acciones.get(i).run()).setNegativeButton(R.string.cancelar, null));
+    }
+
+    private void cambiarNombre(Lugares.Lugar l) {
+        EditText campo = campo(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, 30);
+        campo.setText(l.nombre);
+        campo.selectAll();
+        AlertDialog este = mostrar(new AlertDialog.Builder(this).setTitle(R.string.cambiar_nombre).setView(conMargen(campo))
+                .setNegativeButton(R.string.cancelar, null).setPositiveButton(R.string.guardar, null));
+        if (este == null) return;
+        este.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String nuevo = campo.getText().toString().trim();
+            if (nuevo.isEmpty()) {
+                campo.setError(getString(R.string.nombre_vacio));
+                return;
+            }
+            l.nombre = nuevo;
+            lugares.guardar();
+            nombre.setText(nuevo);
+            este.dismiss();
+        });
+    }
+
+    // --- emparejar por Wi-Fi ---
+
+    private void pedirIp(Lugares.Lugar destino) {
         EditText campo = campo(InputType.TYPE_CLASS_PHONE, 15);
-        mostrar(new AlertDialog.Builder(this).setTitle(R.string.direccion).setView(conMargen(campo))
+        AlertDialog este = mostrar(new AlertDialog.Builder(this).setTitle(R.string.direccion).setView(conMargen(campo))
                 .setNegativeButton(R.string.cancelar, null).setPositiveButton(R.string.seguir, null));
-        AlertDialog este = dialogo;
+        if (este == null) return;
         este.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String ip = campo.getText().toString().trim();
             if (!ip.matches("((25[0-5]|2[0-4]\\d|1?\\d?\\d)(\\.(?!$)|$)){4}")) {
@@ -356,17 +542,17 @@ public final class Principal extends Activity {
                 return;
             }
             este.dismiss();
-            emparejar(new Teles.Tele(ip, ip, null));
+            emparejar(destino, new Lugares.Tele(ip, ip, null));
         });
     }
 
-    private void ofrecerEmparejar(Teles.Tele t) {
+    private void ofrecerEmparejar(Lugares.Lugar destino, Lugares.Tele t) {
         mostrar(new AlertDialog.Builder(this).setTitle(R.string.sin_permiso).setMessage(R.string.emparejar_detalle)
                 .setNegativeButton(R.string.cancelar, null)
-                .setPositiveButton(R.string.emparejar, (d, i) -> emparejar(t)));
+                .setPositiveButton(R.string.emparejar, (d, i) -> emparejar(destino, t)));
     }
 
-    private void emparejar(Teles.Tele t) {
+    private void emparejar(Lugares.Lugar destino, Lugares.Tele t) {
         cancelarEmparejamiento();
         desconectar();
         emparejando = true;
@@ -376,14 +562,14 @@ public final class Principal extends Activity {
                 .setNegativeButton(R.string.cancelar, (d, i) -> dejarDeEmparejar()).setCancelable(false));
         new Thread(() -> {
             try {
-                Emparejador e = new Emparejador(teles.identidad()); // la primera vez crea la clave, y tarda
+                Emparejador e = new Emparejador(lugares.identidad()); // la primera vez crea la clave, y tarda
                 interfaz.post(() -> {
                     if (intento == este) emparejador = e;
                     else cerrar(e);
                 });
                 e.pedirCodigo(t.ip, Build.MODEL);
                 interfaz.post(() -> {
-                    if (intento == este) pedirCodigo(t, e);
+                    if (intento == este) pedirCodigo(destino, t, e);
                 });
             } catch (IOException | GeneralSecurityException e) {
                 interfaz.post(() -> {
@@ -393,7 +579,7 @@ public final class Principal extends Activity {
         }, "control-emparejar").start();
     }
 
-    private void pedirCodigo(Teles.Tele t, Emparejador e) {
+    private void pedirCodigo(Lugares.Lugar destino, Lugares.Tele t, Emparejador e) {
         EditText campo = campo(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
                 | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, 6);
         mostrar(new AlertDialog.Builder(this).setTitle(R.string.codigo_titulo).setView(conMargen(campo))
@@ -412,7 +598,7 @@ public final class Principal extends Activity {
                         cancelarEmparejamiento();
                         dialogo.dismiss();
                         rechazos = 0;
-                        teles.agregar(new Teles.Tele(t.nombre, t.ip, huella), t.huella);
+                        lugares.ponerTele(destino, new Lugares.Tele(t.nombre, t.ip, huella), t.huella);
                         conectar();
                     });
                 } catch (Emparejador.CodigoIncorrecto x) {
@@ -528,14 +714,15 @@ public final class Principal extends Activity {
 
     // --- diálogos ---
 
-    private void mostrar(AlertDialog.Builder b) {
+    /** Un cuadro a la vez: cierra el anterior. Null si la pantalla ya se está yendo. */
+    AlertDialog mostrar(AlertDialog.Builder b) {
         if (dialogo != null) dialogo.dismiss();
         alEncontrar = null;
-        if (isFinishing() || isDestroyed()) return;
-        dialogo = b.show();
+        if (isFinishing() || isDestroyed()) return null;
+        return dialogo = b.show();
     }
 
-    private EditText campo(int tipo, int largo) {
+    EditText campo(int tipo, int largo) {
         EditText c = new EditText(this);
         c.setInputType(tipo);
         c.setFilters(new InputFilter[] {new InputFilter.LengthFilter(largo)});
@@ -544,7 +731,7 @@ public final class Principal extends Activity {
         return c;
     }
 
-    private View conMargen(View v) {
+    View conMargen(View v) {
         FrameLayout f = new FrameLayout(this);
         int m = Math.round(20 * getResources().getDisplayMetrics().density);
         f.setPadding(m, m / 2, m, 0);

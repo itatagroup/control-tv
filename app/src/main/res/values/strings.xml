@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <string name="app_name">Control TV</string>
-  <string name="elegir_tele">Elegir tele</string>
   <string name="encender">Encender o apagar</string>
   <string name="atras">Atrás</string>
   <string name="inicio">Inicio</string>
@@ -20,7 +19,7 @@
   <string name="borrar">Borrar</string>
   <string name="escribir">Escribir en la tele</string>
   <string name="enviar">Enviar</string>
-  <string name="sin_tele">Toque aquí para elegir la tele</string>
+  <string name="sin_lugar">Toque aquí para agregar una tele</string>
   <string name="conectando">Conectando…</string>
   <string name="conectada">Conectada</string>
   <string name="apagada">Conectada · pantalla en reposo</string>
@@ -31,7 +30,6 @@
   <string name="otra_ip">Escribir la dirección IP</string>
   <string name="direccion">Dirección IP de la tele</string>
   <string name="ip_mala">Esa dirección IP no es válida</string>
-  <string name="olvidar">Olvidar esta tele</string>
   <string name="cancelar">Cancelar</string>
   <string name="seguir">Seguir</string>
   <string name="emparejar">Emparejar</string>
@@ -47,6 +45,53 @@
   <string name="apagar_titulo">¿Apagar la tele?</string>
   <string name="apagar_detalle">Algunos equipos, como el Mi TV Stick, cortan el Wi-Fi al apagarse. En ese caso este teléfono no podrá encenderlo: habrá que desenchufarlo y volver a enchufarlo.</string>
   <string name="emparejando">Emparejando otra tele…</string>
+  <!-- Lugares -->
+  <string name="elegir_lugar">Elegir lugar</string>
+  <string name="editar_lugar">Editar este lugar</string>
+  <string name="agregar">Agregar</string>
+  <string name="agregar_wifi">Android TV o Google TV, por Wi-Fi</string>
+  <string name="agregar_infrarrojo">Cualquier tele, por infrarrojo</string>
+  <string name="elegir_equipo">Elegir equipo</string>
+  <string name="nuevo">Nuevo · %1$s</string>
+  <string name="solo_wifi">Por Wi-Fi · %1$s</string>
+  <string name="por_wifi">%1$s por Wi-Fi</string>
+  <string name="por_infrarrojo">%1$s por infrarrojo</string>
+  <string name="solo_infrarrojo">Sin Wi-Fi con el equipo. La tele responde</string>
+  <string name="cambiar_nombre">Cambiar el nombre</string>
+  <string name="nombre_vacio">Escriba un nombre</string>
+  <string name="guardar">Guardar</string>
+  <string name="cambiar_infrarrojo">Cambiar la tele por infrarrojo (%1$s)</string>
+  <string name="quitar_infrarrojo">Quitar la tele por infrarrojo (%1$s)</string>
+  <string name="quitar_wifi">Quitar el equipo por Wi-Fi (%1$s)</string>
+  <string name="borrar_lugar">Borrar este lugar</string>
+  <string name="borrar_titulo">¿Borrar «%1$s»?</string>
+  <string name="borrar_detalle">Si tiene un equipo por Wi-Fi, para volver a usarlo habrá que emparejarlo de nuevo.</string>
+  <string name="la_tele">La tele (%1$s)</string>
+  <string name="el_equipo">El equipo (%1$s)</string>
+  <string name="entrada">Cambiar la entrada de la tele</string>
+  <string name="canal_menos">Canal −</string>
+  <string name="canal_mas">Canal +</string>
+  <string name="canal_anterior">Canal anterior</string>
+  <string name="canal_siguiente">Canal siguiente</string>
+  <string name="sin_boton">El control de esta tele no tiene ese botón</string>
+  <!-- Agregar una tele por infrarrojo -->
+  <string name="marca_titulo">Marca de la tele</string>
+  <string name="buscar_marca">Buscar marca</string>
+  <string name="probar_volumen">¿Reacciona el volumen?</string>
+  <string name="probar_volumen_detalle">Con la tele encendida, apunte hacia ella el borde de arriba del teléfono y toque «Probar». El volumen sube y baja durante unos segundos: mueva el teléfono hasta que la tele reaccione.</string>
+  <string name="probar_encendido">¿Se apaga la tele?</string>
+  <string name="probar_encendido_detalle">Sin mover el teléfono, toque «Probar»: la tele debería apagarse.</string>
+  <string name="codigo_de">Código %1$d de %2$d</string>
+  <string name="probar">Probar</string>
+  <string name="reacciono">Sí</string>
+  <string name="no_reacciono">No, otro código</string>
+  <string name="ninguno_titulo">Ningún código de %1$s sirvió</string>
+  <string name="ninguno_detalle">Revise que nada tape el borde de arriba del teléfono y pruebe a uno o dos metros. Si es una marca poco común, pruebe con otra parecida.</string>
+  <string name="otra_marca">Otra marca</string>
+  <string name="probar_de_nuevo">Probar de nuevo</string>
+  <string name="sin_encendido_titulo">No se encontró el encendido</string>
+  <string name="sin_encendido_detalle">El volumen funciona, pero ningún código apagó la tele. Puede guardarla igual y usar los demás botones.</string>
+  <string name="infrarrojo_listo">%1$s quedó agregada. Si la tele se apagó en la prueba, enciéndala con el botón de arriba a la derecha.</string>
   <!-- Actualizaciones: solo cuando se pulsa el botón -->
   <string name="buscar_actualizacion">Buscar actualización</string>
   <string name="buscando_actualizacion">Buscando una versión nueva…</string>

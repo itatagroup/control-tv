@@ -32,6 +32,7 @@
     <ImageButton style="@style/Boton" android:tag="tecla:4" android:src="@drawable/ic_atras" android:contentDescription="@string/atras"/>
     <ImageButton style="@style/Boton" android:tag="tecla:3" android:src="@drawable/ic_inicio" android:contentDescription="@string/inicio"/>
     <ImageButton style="@style/Boton" android:tag="tecla:82" android:src="@drawable/ic_menu" android:contentDescription="@string/menu"/>
+    <ImageButton android:id="@+id/entrada" style="@style/Boton" android:tag="tecla:178" android:src="@drawable/ic_entrada" android:contentDescription="@string/entrada" android:visibility="gone"/>
   </LinearLayout>
   <LinearLayout style="@style/Fila">
     <ImageButton style="@style/Boton" android:tag="tecla:25" android:src="@drawable/ic_menos" android:contentDescription="@string/bajar"/>
@@ -43,12 +44,16 @@
     <ImageButton style="@style/Boton" android:tag="tecla:85" android:src="@drawable/ic_pausa" android:contentDescription="@string/pausa"/>
     <ImageButton style="@style/Boton" android:tag="tecla:90" android:src="@drawable/ic_avanzar" android:contentDescription="@string/avanzar"/>
   </LinearLayout>
-  <LinearLayout style="@style/Fila">
+  <LinearLayout android:id="@+id/fila_canales" style="@style/Fila" android:visibility="gone">
+    <Button style="@style/App" android:tag="tecla:167" android:text="@string/canal_menos" android:contentDescription="@string/canal_anterior"/>
+    <Button style="@style/App" android:tag="tecla:166" android:text="@string/canal_mas" android:contentDescription="@string/canal_siguiente"/>
+  </LinearLayout>
+  <LinearLayout android:id="@+id/fila_apps" style="@style/Fila">
     <Button style="@style/App" android:tag="app:https://www.youtube.com" android:text="YouTube"/>
     <Button style="@style/App" android:tag="app:https://www.netflix.com/title" android:text="Netflix"/>
     <Button style="@style/App" android:tag="app:https://app.primevideo.com" android:text="Prime"/>
   </LinearLayout>
-  <LinearLayout android:layout_width="match_parent" android:layout_height="52dp" android:layout_marginTop="8dp">
+  <LinearLayout android:id="@+id/fila_texto" android:layout_width="match_parent" android:layout_height="52dp" android:layout_marginTop="8dp">
     <EditText android:id="@+id/texto" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginLeft="4dp" android:layout_marginRight="4dp" android:paddingLeft="14dp" android:paddingRight="14dp" android:background="@drawable/boton" android:hint="@string/escribir" android:textColorHint="@color/texto_suave" android:textColor="@color/texto" android:textSize="16sp" android:inputType="textNoSuggestions" android:imeOptions="actionSend|flagNoExtractUi"/>
     <Button android:id="@+id/enviar" android:padding="0dp" android:layout_width="72dp" android:layout_height="match_parent" android:layout_marginLeft="4dp" android:layout_marginRight="4dp" android:background="@drawable/boton" android:stateListAnimator="@null" android:text="@string/enviar" android:textAllCaps="false" android:textColor="@color/acento"/>
     <ImageButton android:id="@+id/buscar" android:layout_width="52dp" android:layout_height="match_parent" android:layout_marginLeft="4dp" android:layout_marginRight="4dp" android:background="@drawable/boton" android:scaleType="center" android:src="@drawable/ic_buscar" android:contentDescription="@string/buscar_youtube"/>
