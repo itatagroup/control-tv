@@ -27,9 +27,9 @@ import cl.itatagroup.control.infrarrojo.Mando;
 import cl.itatagroup.control.infrarrojo.Senal;
 
 /**
- * Agregar una tele por infrarrojo: la marca, el volumen, lo que distinga a controles parecidos y el encendido. El volumen va
+ * Agregar una tele o una barra de sonido por infrarrojo: la marca, el volumen, lo que distinga a controles parecidos y el encendido. El volumen va
  * primero porque se puede repetir mientras se busca hacia dónde apuntar: sin eso, un «no reaccionó» no dice si falló el código o la
- * puntería. El encendido va al final porque deja la tele apagada. En cada paso se puede volver al anterior.
+ * puntería. El encendido va al final porque la deja apagada. En cada paso se puede volver al anterior.
  */
 final class Asistente {
     interface AlTerminar { void lista(String marca, Mando mando); }
@@ -43,6 +43,9 @@ final class Asistente {
     private final Handler interfaz = new Handler(Looper.getMainLooper());
     private AlTerminar alTerminar;
     private String marca;
+    private boolean barra;
+    /** «la tele» o «la barra de sonido», para los textos. */
+    private String cual;
     /** Los pasos dados; el último es el que está en pantalla. */
     private final Deque<Runnable> pasos = new ArrayDeque<>();
     /** Se le subió el volumen y falta bajárselo. */
@@ -60,7 +63,9 @@ final class Asistente {
         porBajar = null;
     }
 
-    void empezar(AlTerminar alTerminar) {
+    void empezar(boolean barra, AlTerminar alTerminar) {
+        this.barra = barra;
+        cual = pantalla.getString(barra ? R.string.la_barra : R.string.la_tele);
         this.alTerminar = alTerminar;
         elegirMarca();
     }
@@ -80,7 +85,7 @@ final class Asistente {
         pasos.clear();
         Map<String, List<Mando>> marcas;
         try {
-            marcas = Catalogo.leer(pantalla.getResources().openRawResource(R.raw.teles));
+            marcas = Catalogo.leer(pantalla.getResources().openRawResource(barra ? R.raw.barras : R.raw.teles));
         } catch (IOException e) {
             throw new IllegalStateException(e); // viene dentro de la app
         }
@@ -100,7 +105,7 @@ final class Asistente {
         caja.setOrientation(LinearLayout.VERTICAL);
         caja.addView(filtro);
         caja.addView(lista);
-        AlertDialog este = pantalla.mostrar(new AlertDialog.Builder(pantalla).setTitle(R.string.marca_titulo)
+        AlertDialog este = pantalla.mostrar(new AlertDialog.Builder(pantalla).setTitle(pantalla.getString(R.string.marca_titulo, cual))
                 .setView(pantalla.conMargen(caja)).setNegativeButton(R.string.cancelar, null));
         if (este == null) return;
         lista.setOnItemClickListener((l, v, i, id) -> {
@@ -131,7 +136,7 @@ final class Asistente {
                 : new int[] {R.string.probar_menu, R.string.probar_menu_detalle};
         TextView detalle = new TextView(pantalla);
         detalle.setTextSize(16);
-        detalle.setText(pantalla.getString(textos[1]) + "\n\n" + pantalla.getString(R.string.codigo_de, i + 1, distintos.size()) + "\n");
+        detalle.setText(pantalla.getString(textos[1], this.cual) + "\n\n" + pantalla.getString(R.string.codigo_de, i + 1, distintos.size()) + "\n");
         Button probar = new Button(pantalla);
         probar.setText(R.string.probar);
         LinearLayout caja = new LinearLayout(pantalla);
@@ -140,7 +145,7 @@ final class Asistente {
         caja.addView(probar);
         ScrollView rollo = new ScrollView(pantalla); // con letra grande no cabe en teléfonos chicos
         rollo.addView(pantalla.conMargen(caja));
-        AlertDialog este = pantalla.mostrar(new AlertDialog.Builder(pantalla).setTitle(textos[0]).setView(rollo)
+        AlertDialog este = pantalla.mostrar(new AlertDialog.Builder(pantalla).setTitle(pantalla.getString(textos[0], this.cual)).setView(rollo)
                 .setNeutralButton(R.string.anterior, (d, b) -> volver())
                 .setNegativeButton(R.string.no_reacciono, (d, b) -> ir(() -> probar(cual, controles, i + 1)))
                 .setPositiveButton(R.string.reacciono, (d, b) -> {
@@ -215,7 +220,7 @@ final class Asistente {
     }
 
     private void guardarSinEncendido(List<Mando> controles) {
-        paso(new AlertDialog.Builder(pantalla).setTitle(R.string.sin_encendido_titulo).setMessage(R.string.sin_encendido_detalle)
+        paso(new AlertDialog.Builder(pantalla).setTitle(R.string.sin_encendido_titulo).setMessage(pantalla.getString(R.string.sin_encendido_detalle, cual))
                 .setPositiveButton(R.string.guardar, (d, i) -> alTerminar.lista(marca, Mando.juntar(sin(Mando.ENCENDER, controles)))));
     }
 

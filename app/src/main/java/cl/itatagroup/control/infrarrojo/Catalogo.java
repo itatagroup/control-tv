@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Los controles de tele que vienen con la app ({@code res/raw/teles.txt}, lo genera {@code tools/importar-codigos.mjs}):
+ * Los controles que vienen con la app ({@code teles.txt} y {@code barras.txt} de {@code res/raw/}, los genera {@code tools/importar-codigos.mjs}):
  * una línea por control, con la marca, un tabulador y sus códigos. Dentro de cada marca, primero los más comunes.
  */
 public final class Catalogo {
