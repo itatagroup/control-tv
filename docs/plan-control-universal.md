@@ -3,8 +3,8 @@
 Pedido (30/12/2026): que la app controle más cosas y no solo por Wi-Fi; encender la tele o el stick con el infrarrojo del
 teléfono, y usar también Bluetooth. «La idea es un control universal».
 
-Estado: **H0 a H3 hechos el 30/12/2026** en `dev`, sin publicar. Falta probar la Philips (está en otra pieza). Sigue H4, que necesita
-el visto bueno para publicar.
+Estado: **publicado en la 0.3.0 el 30/12/2026**. Falta probar en aparatos reales el encendido de los dos a la vez (que el equipo acepte
+dormir y despertar por Wi-Fi) y la Philips por infrarrojo, y terminar el control de calidad del selector en el emulador.
 
 ## Decisiones (30/12/2026)
 
@@ -135,10 +135,10 @@ vuelta en pantalla. En esa prueba el stick no llegó a dormirse; despertarlo dor
 - El equipo se elige en la lista de Android (`CompanionDeviceManager`), que no exige permiso de ubicación ni de búsqueda.
 - Pasar las flechas por la tele (CEC) se descartó: cubre menos botones que el Bluetooth y depende de la puntería.
 
-### H4 — Publicar la 0.3.0
+### H4 — Publicar la 0.3.0 (HECHO el 30/12/2026)
 
 `README.md`, `docs/protocolo.md` y la página de descarga con lo nuevo y los permisos; release firmado.
-**Hecho**: la 0.2.3 instalada se actualiza con su propio botón. **Necesita el visto bueno para publicar.**
+**Hecho**: la 0.2.3 instalada se actualiza con su propio botón (falta confirmarlo en un teléfono).
 
 ## Después, sin fecha
 
