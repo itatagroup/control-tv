@@ -968,7 +968,7 @@ public final class Principal extends Activity {
         if (este == null) return;
         este.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String nuevo = campo.getText().toString().trim();
-            if (nuevo.isEmpty() || usados.contains(nuevo)) {
+            if (nuevo.isEmpty() || usados.stream().anyMatch(nuevo::equalsIgnoreCase)) {
                 campo.setError(getString(nuevo.isEmpty() ? R.string.nombre_vacio : R.string.nombre_usado));
                 return;
             }

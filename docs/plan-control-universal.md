@@ -155,7 +155,11 @@ un tercer aparato obliga a crear otro lugar.
 | ¿Cómo se elige entre varios aparatos? | Una fila con el nombre de cada uno, que se desliza si no caben |
 | ¿Qué hace «Juntos»? | Se elige quién lleva las flechas, quién el volumen y cuáles se encienden y apagan; parte con una propuesta |
 
-### H5 — Varios aparatos con nombre propio
+### H5 — Varios aparatos con nombre propio (HECHO el 30/12/2026, sin publicar)
+
+Dos rondas de control de calidad en el emulador, con dos equipos por Wi-Fi y el infrarrojo falsos, sin nada que bloquee ni moleste. Sin
+probar en aparatos reales. «Juntos» usa la primera tele y el primer equipo de la fila; se cambian con «Poner antes de…». Un aparato se
+puede mover a otro lugar sin emparejar ni repetir la guía.
 
 Un lugar guarda una lista de aparatos, cada uno por infrarrojo o por Wi-Fi (con su Bluetooth de respaldo). La fila muestra «Juntos» y los
 nombres. Se renombran, ordenan y quitan desde «Editar este lugar». «Juntos» sigue combinando los mismos dos de antes. De paso, la orden de
