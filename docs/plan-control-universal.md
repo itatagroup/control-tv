@@ -144,3 +144,38 @@ vuelta en pantalla. En esa prueba el stick no llegó a dormirse; despertarlo dor
 
 Barras de sonido, decodificador, proyector, ventilador; aire acondicionado (cada pulsación manda el estado completo y cada marca
 es distinta); importar archivos `.ir`.
+
+## Varios aparatos por lugar (30/12/2026, sin empezar)
+
+Tras usar la 0.3.0: «Tele» y «Equipo» no se pueden renombrar, y cada lugar admite solo una tele por infrarrojo y un equipo por Wi-Fi;
+un tercer aparato obliga a crear otro lugar.
+
+| Pregunta | Respuesta |
+|---|---|
+| ¿Cómo se elige entre varios aparatos? | Una fila con el nombre de cada uno, que se desliza si no caben |
+| ¿Qué hace «Juntos»? | Se elige quién lleva las flechas, quién el volumen y cuáles se encienden y apagan; parte con una propuesta |
+
+### H5 — Varios aparatos con nombre propio
+
+Un lugar guarda una lista de aparatos, cada uno por infrarrojo o por Wi-Fi (con su Bluetooth de respaldo). La fila muestra «Juntos» y los
+nombres. Se renombran, ordenan y quitan desde «Editar este lugar». «Juntos» sigue combinando los mismos dos de antes. De paso, la orden de
+encendido pendiente se manda antes de cambiar de lugar o de aparato (hoy se pierde si se cambia antes de 1,5 s).
+
+- **Hecho**: un lugar con 4 aparatos (dos por infrarrojo y dos por Wi-Fi) maneja cada uno por separado; lo guardado en la 0.3.0 pasa sin
+  emparejar de nuevo ni repetir la guía de códigos.
+- **QA**: actualización desde la 0.2.3 y la 0.3.0; 1, 2, 4 y 8 aparatos; nombres largos y repetidos; pantalla chica con letra grande; cambiar de
+  aparato con el Wi-Fi cortado. Incluye lo que quedó sin probar del selector de la 0.3.0.
+- **No incluye**: el reparto de «Juntos» ni otras clases de aparato.
+
+### H6 — «Juntos» a medida
+
+Pantalla para elegir quién lleva las flechas, quién el volumen y cuáles se encienden.
+
+- **Hecho**: con tres aparatos, cada botón llega al elegido y quitar uno deja un reparto válido.
+- **QA**: cada combinación contra aparatos falsos; dos equipos por Wi-Fi a la vez, uno sin red; encender, apagar y dos toques seguidos.
+
+### H7 — Barras de sonido por infrarrojo
+
+El catálogo trae solo teles. Se importan los códigos de barras de sonido de la misma base y la guía pregunta qué se agrega.
+
+- **Hecho**: se agrega una barra y «Juntos» le da el volumen. **QA**: el de H1 con las marcas nuevas; una barra real, si hay.
