@@ -10,7 +10,8 @@ emisor infrarrojo, también cualquier tele de las marcas incluidas. Junta en una
 - Abre YouTube, Netflix y Prime Video.
 - Por infrarrojo: enciende la tele y cambia su volumen, entrada y canales. Trae códigos de 102 marcas y una guía para dar con el
   correcto.
-- «Juntos», «Tele» o «Equipo» eligen a quién le hablan los botones. Si la tele tiene control HDMI (CEC), al encenderla despierta al
+- Varias teles y equipos en un mismo lugar, cada uno con su nombre: se elige con un toque a cuál le hablan los botones, y «Juntos»
+  combina una tele y un equipo. Si la tele tiene control HDMI (CEC), al encenderla despierta al
   equipo.
 - Si falla el Wi-Fi, puede seguir por Bluetooth (Android 9 o posterior).
 

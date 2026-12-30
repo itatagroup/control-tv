@@ -3,8 +3,8 @@
 Pedido (30/12/2026): que la app controle más cosas y no solo por Wi-Fi; encender la tele o el stick con el infrarrojo del
 teléfono, y usar también Bluetooth. «La idea es un control universal».
 
-Estado: **H0 a H3 hechos el 30/12/2026** en `dev`, sin publicar. Falta probar la Philips (está en otra pieza). Sigue H4, que necesita
-el visto bueno para publicar.
+Estado: **publicado en la 0.3.0 el 30/12/2026**. Falta probar en aparatos reales el encendido de los dos a la vez (que el equipo acepte
+dormir y despertar por Wi-Fi) y la Philips por infrarrojo, y terminar el control de calidad del selector en el emulador.
 
 ## Decisiones (30/12/2026)
 
@@ -135,12 +135,51 @@ vuelta en pantalla. En esa prueba el stick no llegó a dormirse; despertarlo dor
 - El equipo se elige en la lista de Android (`CompanionDeviceManager`), que no exige permiso de ubicación ni de búsqueda.
 - Pasar las flechas por la tele (CEC) se descartó: cubre menos botones que el Bluetooth y depende de la puntería.
 
-### H4 — Publicar la 0.3.0
+### H4 — Publicar la 0.3.0 (HECHO el 30/12/2026)
 
 `README.md`, `docs/protocolo.md` y la página de descarga con lo nuevo y los permisos; release firmado.
-**Hecho**: la 0.2.3 instalada se actualiza con su propio botón. **Necesita el visto bueno para publicar.**
+**Hecho**: la 0.2.3 instalada se actualiza con su propio botón (falta confirmarlo en un teléfono).
 
 ## Después, sin fecha
 
 Barras de sonido, decodificador, proyector, ventilador; aire acondicionado (cada pulsación manda el estado completo y cada marca
 es distinta); importar archivos `.ir`.
+
+## Varios aparatos por lugar (30/12/2026: H5 publicado en la 0.4.0)
+
+Tras usar la 0.3.0: «Tele» y «Equipo» no se pueden renombrar, y cada lugar admite solo una tele por infrarrojo y un equipo por Wi-Fi;
+un tercer aparato obliga a crear otro lugar.
+
+| Pregunta | Respuesta |
+|---|---|
+| ¿Cómo se elige entre varios aparatos? | Una fila con el nombre de cada uno, que se desliza si no caben |
+| ¿Qué hace «Juntos»? | Se elige quién lleva las flechas, quién el volumen y cuáles se encienden y apagan; parte con una propuesta |
+
+### H5 — Varios aparatos con nombre propio (HECHO el 30/12/2026, en la 0.4.0)
+
+Dos rondas de control de calidad en el emulador, con dos equipos por Wi-Fi y el infrarrojo falsos, sin nada que bloquee ni moleste. Sin
+probar en aparatos reales. «Juntos» usa la primera tele y el primer equipo de la fila; se cambian con «Poner antes de…». Un aparato se
+puede mover a otro lugar sin emparejar ni repetir la guía.
+
+Un lugar guarda una lista de aparatos, cada uno por infrarrojo o por Wi-Fi (con su Bluetooth de respaldo). La fila muestra «Juntos» y los
+nombres. Se renombran, ordenan y quitan desde «Editar este lugar». «Juntos» sigue combinando los mismos dos de antes. De paso, la orden de
+encendido pendiente se manda antes de cambiar de lugar o de aparato (hoy se pierde si se cambia antes de 1,5 s).
+
+- **Hecho**: un lugar con 4 aparatos (dos por infrarrojo y dos por Wi-Fi) maneja cada uno por separado; lo guardado en la 0.3.0 pasa sin
+  emparejar de nuevo ni repetir la guía de códigos.
+- **QA**: actualización desde la 0.2.3 y la 0.3.0; 1, 2, 4 y 8 aparatos; nombres largos y repetidos; pantalla chica con letra grande; cambiar de
+  aparato con el Wi-Fi cortado. Incluye lo que quedó sin probar del selector de la 0.3.0.
+- **No incluye**: el reparto de «Juntos» ni otras clases de aparato.
+
+### H6 — «Juntos» a medida
+
+Pantalla para elegir quién lleva las flechas, quién el volumen y cuáles se encienden.
+
+- **Hecho**: con tres aparatos, cada botón llega al elegido y quitar uno deja un reparto válido.
+- **QA**: cada combinación contra aparatos falsos; dos equipos por Wi-Fi a la vez, uno sin red; encender, apagar y dos toques seguidos.
+
+### H7 — Barras de sonido por infrarrojo
+
+El catálogo trae solo teles. Se importan los códigos de barras de sonido de la misma base y la guía pregunta qué se agrega.
+
+- **Hecho**: se agrega una barra y «Juntos» le da el volumen. **QA**: el de H1 con las marcas nuevas; una barra real, si hay.
