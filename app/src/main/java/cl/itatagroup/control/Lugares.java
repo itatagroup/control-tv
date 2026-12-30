@@ -31,6 +31,9 @@ final class Lugares {
         }
     }
 
+    /** A quién le hablan los botones, en un lugar con tele y equipo. */
+    static final int JUNTOS = 0, TELE = 1, EQUIPO = 2;
+
     /** Lo que se maneja junto en una pantalla: un equipo por Wi-Fi, una tele por infrarrojo, o los dos. */
     static final class Lugar {
         String nombre;
@@ -41,6 +44,12 @@ final class Lugares {
         /** Marca y códigos de la tele por infrarrojo; los dos null si no hay. */
         String marca;
         Mando mando;
+        /** JUNTOS, TELE o EQUIPO. Solo cuenta si hay los dos. */
+        int destino = JUNTOS;
+        /** En JUNTOS, de quién es el volumen: TELE, EQUIPO o, con JUNTOS, los dos. */
+        int volumen = TELE;
+        /** En JUNTOS, qué encienden y apagan: TELE o JUNTOS. Null mientras no se ha preguntado. */
+        Integer encendido;
 
         Lugar(String nombre) {
             this.nombre = nombre;
@@ -80,6 +89,9 @@ final class Lugares {
                     // Códigos ilegibles: queda sin infrarrojo y se vuelve a agregar.
                 }
             }
+            l.destino = o.optInt("destino", JUNTOS);
+            l.volumen = o.optInt("volumen", TELE);
+            if (o.has("encendido")) l.encendido = o.optInt("encendido");
             if (l.tele != null || l.mando != null) lista.add(l);
         }
     }
@@ -154,6 +166,8 @@ final class Lugares {
                 }
                 if (l.bt != null) o.put("bt", l.bt);
                 if (l.mando != null) o.put("marca", l.marca).put("mando", l.mando.toString());
+                o.put("destino", l.destino).put("volumen", l.volumen);
+                if (l.encendido != null) o.put("encendido", l.encendido);
                 a.put(o);
             }
         } catch (JSONException e) {

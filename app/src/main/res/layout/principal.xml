@@ -9,6 +9,11 @@
     <ImageButton android:id="@+id/actualizar" android:layout_width="52dp" android:layout_height="match_parent" android:layout_marginLeft="4dp" android:layout_marginRight="4dp" android:background="@drawable/boton" android:scaleType="center" android:src="@drawable/ic_actualizar" android:contentDescription="@string/buscar_actualizacion"/>
     <ImageButton android:layout_width="64dp" android:layout_height="match_parent" android:layout_marginLeft="4dp" android:layout_marginRight="4dp" android:background="@drawable/boton" android:scaleType="center" android:id="@+id/encender" android:src="@drawable/ic_encender" android:contentDescription="@string/encender"/>
   </LinearLayout>
+  <LinearLayout android:id="@+id/selector" android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="8dp" android:baselineAligned="false" android:visibility="gone">
+    <Button style="@style/Opcion" android:text="@string/juntos" android:contentDescription="@string/juntos_detalle"/>
+    <Button style="@style/Opcion" android:text="@string/tele" android:contentDescription="@string/tele_detalle"/>
+    <Button style="@style/Opcion" android:text="@string/equipo" android:contentDescription="@string/equipo_detalle"/>
+  </LinearLayout>
   <cl.itatagroup.control.Cuadrado android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="5" android:layout_marginTop="12dp" android:layout_marginBottom="4dp">
    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:background="@drawable/fondo_cruceta" android:clipToOutline="true">
     <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:baselineAligned="false">

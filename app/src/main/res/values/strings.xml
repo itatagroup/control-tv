@@ -78,6 +78,20 @@
   <string name="borrar_detalle">Si tiene un equipo por Wi-Fi, para volver a usarlo habrá que emparejarlo de nuevo.</string>
   <string name="la_tele">La tele (%1$s)</string>
   <string name="el_equipo">El equipo (%1$s)</string>
+  <string name="juntos">Juntos</string>
+  <string name="juntos_detalle">Manejar la tele y el equipo juntos</string>
+  <string name="tele">Tele</string>
+  <string name="tele_detalle">Manejar solo la tele</string>
+  <string name="equipo">Equipo</string>
+  <string name="equipo_detalle">Manejar solo el equipo</string>
+  <string name="los_dos">Los dos</string>
+  <string name="solo_la_tele">Solo la tele</string>
+  <string name="preguntar">Preguntar</string>
+  <string name="volumen_juntos">Volumen en «Juntos»: %1$s</string>
+  <string name="volumen_titulo">¿Qué volumen se mueve en «Juntos»?</string>
+  <string name="encendido_juntos">Encendido en «Juntos»: %1$s</string>
+  <string name="encendido_titulo">¿Qué se apaga y enciende en «Juntos»?</string>
+  <string name="encendido_detalle">Con «Los dos», el equipo se duerme junto con la tele. Algunos, como el Mi TV Stick, quedan sin Wi-Fi y solo los despierta la tele por el cable HDMI: antes de elegirlo, active el control HDMI (CEC) en los dos (en «Editar este lugar» se explica cómo).\n\nSe puede cambiar después en «Editar este lugar».</string>
   <string name="entrada">Cambiar la entrada de la tele</string>
   <string name="canal_menos">Canal −</string>
   <string name="canal_mas">Canal +</string>
@@ -98,8 +112,8 @@
   <string name="bluetooth_fallo">No se pudo conectar por Bluetooth. Revise que el equipo esté encendido y cerca. Si ya aparece en los ajustes de Bluetooth del teléfono, olvídelo ahí y pruebe de nuevo.</string>
   <string name="bluetooth_sin_permiso">Sin el permiso de dispositivos cercanos no se puede usar Bluetooth. Todo lo demás sigue igual. Si Android ya no lo pregunta, puede darlo en los ajustes de la app.</string>
   <string name="bluetooth_apagado">El Bluetooth del teléfono está apagado. Enciéndalo y pruebe de nuevo.</string>
-  <string name="encender_juntos">Encender el equipo junto con la tele</string>
-  <string name="encender_juntos_detalle">El botón de encender maneja la tele, y ella puede despertar al equipo por el cable HDMI. Para eso, active el control HDMI (CEC) en los dos:\n\n• En el equipo: Ajustes, Pantalla y sonido, Control por HDMI.\n• En la tele: su menú de HDMI. Cada marca le da un nombre: Bravia Sync, Anynet+, SimpLink, EasyLink.\n\nPara manejar solo el equipo, mantenga apretado el botón de encender.</string>
+  <string name="encender_juntos">Cómo hacer que la tele despierte al equipo</string>
+  <string name="encender_juntos_detalle">La tele puede despertar al equipo por el cable HDMI. Para eso, active el control HDMI (CEC) en los dos:\n\n• En el equipo: Ajustes, Pantalla y sonido, Control por HDMI.\n• En la tele: su menú de HDMI. Cada marca le da un nombre: Bravia Sync, Anynet+, SimpLink, EasyLink.</string>
   <!-- Agregar una tele por infrarrojo -->
   <string name="marca_titulo">Marca de la tele</string>
   <string name="buscar_marca">Buscar marca</string>

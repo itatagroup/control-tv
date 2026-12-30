@@ -13,6 +13,7 @@ el visto bueno para publicar.
 | ¿Cómo se organiza? | **Por lugar**: una pantalla junta la tele y el stick; cada botón va al aparato que corresponde. |
 | ¿Qué aparatos? | **Solo tele y stick por ahora**. Sonido, cable, aire y otros quedan para después; el diseño no los cierra. |
 | ¿Dónde se agrega cada cosa? | **Todo en «Agregar»** (tele, equipo, Bluetooth, otro lugar), tras probarlo en H2: escondido en «Editar este lugar» no se encontraba. «Editar» queda para cambiar y quitar. |
+| ¿Tele y equipo por separado? | **Selector siempre visible**: Juntos, Tele o Equipo. En «Juntos» el volumen es el de la tele (se puede cambiar al del equipo o a los dos) y encender maneja los dos; la primera vez pregunta, porque un equipo dormido puede quedar sin Wi-Fi. |
 | ¿Cómo se agrega una tele? | Una pregunta por paso, **con vuelta atrás**, y el encendido al final: al probarlo la tele se apaga y las demás preguntas la necesitan encendida. |
 | ¿De dónde salen los códigos? | **Dentro de la app**, sin internet. Base: [Flipper-IRDB](https://github.com/Lucaslhm/Flipper-IRDB) (CC0). |
 
@@ -51,8 +52,9 @@ pantalla, desde Android 9, y hay teléfonos que no lo permiten.
   conocidos, sin repetidos. Queda anotado el commit de origen.
 - `transmit` bloquea y admite menos de 2 segundos por envío: va en su propio hilo, y mantener apretado repite envíos cortos.
 - Encender es el mismo código que apagar: casi ningún control de la base trae los dos por separado, así que se usa solo el que
-  alterna y la app **no dice** si la tele quedó encendida. Con tele y equipo en un lugar, el toque es de la tele y mantener
-  apretado deja elegir: mandar los dos a la vez los cruzaría.
+  alterna y la app **no dice** si la tele quedó encendida. En «Juntos», al equipo se le manda
+  dormir o despertar, que no alternan, 1,5 segundos después de la tele. Si uno ya estaba apagado quedan cruzados: se arregla con
+  «Tele» o «Equipo».
 - Permisos nuevos: `TRANSMIT_IR` (no pregunta) y `BLUETOOTH_CONNECT` (se pide solo al agregar Bluetooth). El emisor se declara
   opcional, para que la app se instale igual en teléfonos sin él.
 
