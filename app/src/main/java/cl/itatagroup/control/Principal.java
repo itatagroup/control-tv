@@ -628,7 +628,11 @@ public final class Principal extends Activity {
             l.marca = marca;
             l.mando = mando;
             usar(l);
-            avisar(getString(R.string.infrarrojo_listo, marca));
+            AlertDialog.Builder b = new AlertDialog.Builder(this).setMessage(getString(R.string.infrarrojo_listo, marca))
+                    .setPositiveButton(R.string.seguir, null);
+            Senal encender = mando.senal(Mando.ENCENDER);
+            if (encender != null) b.setNeutralButton(R.string.encender_tele, (d, i) -> emisor.pulsar(encender, true, false));
+            mostrar(b);
         });
     }
 

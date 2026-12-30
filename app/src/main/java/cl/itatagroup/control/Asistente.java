@@ -11,9 +11,13 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ListView;
+import android.widget.ScrollView;
+import android.widget.TextView;
 
 import java.io.IOException;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,19 +27,24 @@ import cl.itatagroup.control.infrarrojo.Mando;
 import cl.itatagroup.control.infrarrojo.Senal;
 
 /**
- * Agregar una tele por infrarrojo: la marca, después el volumen y después el encendido. El volumen va primero porque se puede
- * repetir mientras se busca hacia dónde apuntar: sin eso, un «no reaccionó» no dice si falló el código o la puntería.
+ * Agregar una tele por infrarrojo: la marca, el volumen, lo que distinga a controles parecidos y el encendido. El volumen va
+ * primero porque se puede repetir mientras se busca hacia dónde apuntar: sin eso, un «no reaccionó» no dice si falló el código o la
+ * puntería. El encendido va al final porque deja la tele apagada. En cada paso se puede volver al anterior.
  */
 final class Asistente {
     interface AlTerminar { void lista(String marca, Mando mando); }
 
     private static final int PRUEBAS = 8, CADA_MS = 900;
+    /** En orden. Entrada y menú se preguntan solo si hay más de un código posible. */
+    private static final int[] TECLAS = {Mando.SUBIR, Mando.ENTRADA, Mando.MENU, Mando.ENCENDER};
 
     private final Principal pantalla;
     private final Emisor emisor;
     private final Handler interfaz = new Handler(Looper.getMainLooper());
     private AlTerminar alTerminar;
     private String marca;
+    /** Los pasos dados; el último es el que está en pantalla. */
+    private final Deque<Runnable> pasos = new ArrayDeque<>();
     /** Se le subió el volumen y falta bajárselo. */
     private Mando porBajar;
 
@@ -56,7 +65,19 @@ final class Asistente {
         elegirMarca();
     }
 
+    private void ir(Runnable paso) {
+        pasos.push(paso);
+        paso.run();
+    }
+
+    private void volver() {
+        pasos.pop();
+        if (pasos.isEmpty()) elegirMarca();
+        else pasos.peek().run();
+    }
+
     private void elegirMarca() {
+        pasos.clear();
         Map<String, List<Mando>> marcas;
         try {
             marcas = Catalogo.leer(pantalla.getResources().openRawResource(R.raw.teles));
@@ -84,21 +105,23 @@ final class Asistente {
         if (este == null) return;
         lista.setOnItemClickListener((l, v, i, id) -> {
             marca = nombres.getItem(i);
-            probar(Mando.SUBIR, marcas.get(marca), 0);
+            List<Mando> controles = marcas.get(marca);
+            ir(() -> probar(0, controles, 0));
         });
     }
 
     /**
-     * Pregunta por el código número {@code i} entre los distintos que esos controles usan para la tecla; cada «Sí» deja solo los
-     * que lo comparten.
+     * Pregunta por el código número {@code i} entre los distintos que esos controles usan para {@code TECLAS[cual]}; un «Sí» deja
+     * solo los que lo comparten.
      */
-    private void probar(int tecla, List<Mando> controles, int i) {
+    private void probar(int cual, List<Mando> controles, int i) {
+        int tecla = TECLAS[cual];
         boolean volumen = tecla == Mando.SUBIR;
         Map<String, List<Mando>> distintos = distintos(tecla, controles);
         if (i >= distintos.size()) {
-            if (volumen) ningunoSirvio(controles);
+            if (volumen) ningunoSirvio();
             else if (tecla == Mando.ENCENDER) guardarSinEncendido(controles);
-            else afinar(tecla, sin(tecla, controles));
+            else ningunoDistingue(cual, controles);
             return;
         }
         List<Mando> estos = new ArrayList<>(distintos.values()).get(i);
@@ -106,25 +129,31 @@ final class Asistente {
                 : tecla == Mando.ENCENDER ? new int[] {R.string.probar_encendido, R.string.probar_encendido_detalle}
                 : tecla == Mando.ENTRADA ? new int[] {R.string.probar_entrada, R.string.probar_entrada_detalle}
                 : new int[] {R.string.probar_menu, R.string.probar_menu_detalle};
-        AlertDialog este = pantalla.mostrar(new AlertDialog.Builder(pantalla).setTitle(textos[0])
-                .setMessage(pantalla.getString(textos[1]) + "\n\n" + pantalla.getString(R.string.codigo_de, i + 1, distintos.size()))
-                .setNeutralButton(R.string.probar, null)
-                .setNegativeButton(R.string.no_reacciono, (d, b) -> probar(tecla, controles, i + 1))
+        TextView detalle = new TextView(pantalla);
+        detalle.setTextSize(16);
+        detalle.setText(pantalla.getString(textos[1]) + "\n\n" + pantalla.getString(R.string.codigo_de, i + 1, distintos.size()) + "\n");
+        Button probar = new Button(pantalla);
+        probar.setText(R.string.probar);
+        LinearLayout caja = new LinearLayout(pantalla);
+        caja.setOrientation(LinearLayout.VERTICAL);
+        caja.addView(detalle);
+        caja.addView(probar);
+        ScrollView rollo = new ScrollView(pantalla); // con letra grande no cabe en teléfonos chicos
+        rollo.addView(pantalla.conMargen(caja));
+        AlertDialog este = pantalla.mostrar(new AlertDialog.Builder(pantalla).setTitle(textos[0]).setView(rollo)
+                .setNeutralButton(R.string.anterior, (d, b) -> volver())
+                .setNegativeButton(R.string.no_reacciono, (d, b) -> ir(() -> probar(cual, controles, i + 1)))
                 .setPositiveButton(R.string.reacciono, (d, b) -> {
-                    if (volumen) {
-                        probar(Mando.ENCENDER, estos, 0);
-                        return;
-                    }
                     // Los que no traen la tecla no la contradicen: quedan al final, para completar.
                     List<Mando> quedan = new ArrayList<>(estos);
                     for (Mando m : controles) if (m.senal(tecla) == null) quedan.add(m);
-                    afinar(tecla, quedan);
+                    seguir(cual, quedan);
                 }));
         if (este == null) return;
         este.setCanceledOnTouchOutside(false);
+        este.setOnCancelListener(d -> volver()); // el botón atrás del teléfono
         este.setOnDismissListener(d -> parar());
-        Button si = este.getButton(AlertDialog.BUTTON_POSITIVE), no = este.getButton(AlertDialog.BUTTON_NEGATIVE),
-                probar = este.getButton(AlertDialog.BUTTON_NEUTRAL);
+        Button si = este.getButton(AlertDialog.BUTTON_POSITIVE), no = este.getButton(AlertDialog.BUTTON_NEGATIVE);
         si.setEnabled(false);
         no.setEnabled(false);
         probar.setOnClickListener(v -> {
@@ -136,25 +165,23 @@ final class Asistente {
         });
     }
 
+    /** La pregunta que viene, o el final: el primer control, completado con los botones que solo traigan los otros. */
+    private void seguir(int cual, List<Mando> controles) {
+        for (int c = cual + 1; c < TECLAS.length; c++) {
+            if (TECLAS[c] != Mando.ENCENDER && distintos(TECLAS[c], controles).size() < 2) continue;
+            int esta = c;
+            ir(() -> probar(esta, controles, 0));
+            return;
+        }
+        alTerminar.lista(marca, Mando.juntar(controles));
+    }
+
     private static Map<String, List<Mando>> distintos(int tecla, List<Mando> controles) {
         Map<String, List<Mando>> r = new LinkedHashMap<>();
         for (Mando m : controles) {
             if (m.senal(tecla) != null) r.computeIfAbsent(m.senal(tecla).toString(), x -> new ArrayList<>()).add(m);
         }
         return r;
-    }
-
-    /**
-     * Controles con el mismo volumen y encendido pueden diferir en lo demás. Se pregunta solo si hay más de un código, y se
-     * completa lo que al primero le falte con lo que traigan los otros.
-     */
-    private void afinar(int anterior, List<Mando> controles) {
-        for (int tecla : new int[] {Mando.ENTRADA, Mando.MENU}) {
-            if (tecla == anterior || anterior == Mando.MENU || distintos(tecla, controles).size() < 2) continue;
-            probar(tecla, controles, 0);
-            return;
-        }
-        alTerminar.lista(marca, Mando.juntar(controles));
     }
 
     private static List<Mando> sin(int tecla, List<Mando> controles) {
@@ -172,17 +199,26 @@ final class Asistente {
         interfaz.postDelayed(() -> subirYBajar(m, faltan - 1), CADA_MS);
     }
 
-    private void ningunoSirvio(List<Mando> controles) {
-        pantalla.mostrar(new AlertDialog.Builder(pantalla).setTitle(pantalla.getString(R.string.ninguno_titulo, marca))
-                .setMessage(R.string.ninguno_detalle)
-                .setNeutralButton(R.string.cancelar, null)
-                .setNegativeButton(R.string.otra_marca, (d, i) -> elegirMarca())
-                .setPositiveButton(R.string.probar_de_nuevo, (d, i) -> probar(Mando.SUBIR, controles, 0)));
+    private void ningunoSirvio() {
+        paso(new AlertDialog.Builder(pantalla).setTitle(pantalla.getString(R.string.ninguno_titulo, marca))
+                .setMessage(R.string.ninguno_detalle).setPositiveButton(R.string.otra_marca, (d, i) -> elegirMarca()));
+    }
+
+    /** El botón queda sin código: el que hay sería de otro control. */
+    private void ningunoDistingue(int cual, List<Mando> controles) {
+        paso(new AlertDialog.Builder(pantalla).setTitle(R.string.sin_ese_boton).setMessage(R.string.sin_ese_boton_detalle)
+                .setPositiveButton(R.string.seguir, (d, i) -> seguir(cual, sin(TECLAS[cual], controles))));
     }
 
     private void guardarSinEncendido(List<Mando> controles) {
-        pantalla.mostrar(new AlertDialog.Builder(pantalla).setTitle(R.string.sin_encendido_titulo).setMessage(R.string.sin_encendido_detalle)
-                .setNegativeButton(R.string.cancelar, null)
-                .setPositiveButton(R.string.guardar, (d, i) -> afinar(Mando.ENCENDER, sin(Mando.ENCENDER, controles))));
+        paso(new AlertDialog.Builder(pantalla).setTitle(R.string.sin_encendido_titulo).setMessage(R.string.sin_encendido_detalle)
+                .setPositiveButton(R.string.guardar, (d, i) -> alTerminar.lista(marca, Mando.juntar(sin(Mando.ENCENDER, controles)))));
+    }
+
+    private void paso(AlertDialog.Builder b) {
+        AlertDialog este = pantalla.mostrar(b.setNeutralButton(R.string.anterior, (d, i) -> volver()));
+        if (este == null) return;
+        este.setCanceledOnTouchOutside(false);
+        este.setOnCancelListener(d -> volver());
     }
 }
