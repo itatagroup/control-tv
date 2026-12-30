@@ -48,6 +48,7 @@ final class Enlace {
 
     void abrir() {
         cerrar();
+        if (rechazada) fallo = false; // lo pidió alguien, no es un reintento
         rechazada = false;
         Lugares.Tele t = aparato.tele;
         String vista = buscador.encontradas.get(t.nombre);

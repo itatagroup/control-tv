@@ -221,13 +221,14 @@ public final class Principal extends Activity {
         boolean alguno = false;
         if (l != null && l.elegido() == null) for (Lugares.Aparato a : l.porWifi()) {
             alguno |= conectada(a);
-            if (enlaces.containsKey(a) && enlaces.get(a).fallo) sinWifi.add(a);
+            if (enlaces.containsKey(a) && enlaces.get(a).fallo && !(a == equipo && porBluetooth())) sinWifi.add(a);
         }
         if (l == null) estado.setText(R.string.sin_lugar);
-        else if (!sinWifi.isEmpty() && alguno && !porBluetooth()) estado.setText(getString(R.string.faltan, nombres(sinWifi)));
+        else if (e != null && e.rechazada) estado.setText(e.estado);
+        else if (!sinWifi.isEmpty() && (alguno || equipo == null)) estado.setText(getString(R.string.faltan, nombres(sinWifi)));
         else if (equipo == null) estado.setText(getString(R.string.por_infrarrojo, l.principal().nombre));
         else if (e == null) estado.setText(R.string.conectando);
-        else if (e.conectada || e.rechazada) estado.setText(e.estado);
+        else if (e.conectada) estado.setText(e.estado);
         else if (porBluetooth()) estado.setText(R.string.por_bluetooth);
         else if (e.estado != null) estado.setText(e.estado);
         else if (bluetooth != null && equipo.bt != null && !ControlBt.permitido(this)) estado.setText(R.string.sin_permiso_bt);

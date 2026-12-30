@@ -160,7 +160,7 @@ final class Lugares {
             if (encendido != null && a.mando != null && !a.barra) encendido.add(a);
             if (a.barra) volumen = new ArrayList<>(Collections.singletonList(a));
             preguntado = false;
-            boolean complementa = barra() != null ? primero(true) != null || primeraTele() != null
+            boolean complementa = barra() != null ? (a.barra || a == primero(true) || a == primeraTele()) && (primero(true) != null || primeraTele() != null)
                     : aparatos.size() == 2 && primero(true) != null && primeraTele() != null;
             elegido = complementa && juntos().contains(a) ? null : a;
         }
