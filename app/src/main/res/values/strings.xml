@@ -73,6 +73,7 @@
   <string name="editar_wifi">%1$s · por Wi-Fi</string>
   <string name="adelantar">Poner antes de %1$s</string>
   <string name="mover_a">Mover a otro lugar</string>
+  <string name="mover_titulo_ultimo">¿A qué lugar se mueve «%1$s»? «%2$s» quedará vacío y se borrará.</string>
   <string name="mover_titulo">¿A qué lugar se mueve «%1$s»?</string>
   <string name="nombre_vacio">Escriba un nombre</string>
   <string name="guardar">Guardar</string>

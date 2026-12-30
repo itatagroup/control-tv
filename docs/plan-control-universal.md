@@ -145,7 +145,7 @@ vuelta en pantalla. En esa prueba el stick no llegó a dormirse; despertarlo dor
 Barras de sonido, decodificador, proyector, ventilador; aire acondicionado (cada pulsación manda el estado completo y cada marca
 es distinta); importar archivos `.ir`.
 
-## Varios aparatos por lugar (30/12/2026, sin empezar)
+## Varios aparatos por lugar (30/12/2026: H5 construido, sin publicar)
 
 Tras usar la 0.3.0: «Tele» y «Equipo» no se pueden renombrar, y cada lugar admite solo una tele por infrarrojo y un equipo por Wi-Fi;
 un tercer aparato obliga a crear otro lugar.

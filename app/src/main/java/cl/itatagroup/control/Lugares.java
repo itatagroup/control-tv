@@ -266,7 +266,9 @@ final class Lugares {
             donde = destino == null ? new Lugar(t.nombre) : destino;
             donde.agregar(a);
         }
-        a.tele = t;
+        // Agregado a mano solo se sabe la IP: el nombre con que ya se lo encontraba en la red sirve más.
+        a.tele = t.nombre.equals(t.ip) ? new Tele(a.tele.nombre, t.ip, t.huella) : t;
+        if (huellaAnterior == null && donde.wifi() != a) donde.elegir(a); // lo acaban de agregar, aunque ya estuviera
         if (destino == null || destino == donde) usar(donde);
         else mover(a, donde, destino);
         return a;

@@ -37,6 +37,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
 
 import cl.itatagroup.actualizacion.Actualizador;
 import cl.itatagroup.control.infrarrojo.Mando;
@@ -83,6 +84,8 @@ public final class Principal extends Activity {
     /** Cambia al empezar o cancelar un emparejamiento: lo que llegue de uno anterior se descarta. */
     private int intento;
     private final List<View> teclas = new ArrayList<>();
+    /** Lugar, elegido y nombres con que se deslizó la fila por última vez. */
+    private List<Object> filaMostrada;
     /** Ya corre el plazo que se le da al Wi-Fi antes de pasar a Bluetooth. */
     private boolean esperandoWifi;
     private boolean visible, conectada, encendida, emparejando;
@@ -410,6 +413,7 @@ public final class Principal extends Activity {
         // Se reusan: rehacerlos perdería el desplazamiento y el foco del lector de pantalla.
         while (fila.getChildCount() > opciones.size()) fila.removeViewAt(fila.getChildCount() - 1);
         while (fila.getChildCount() < opciones.size()) getLayoutInflater().inflate(R.layout.opcion, fila);
+        View elegido = null;
         for (int i = 0; i < opciones.size(); i++) {
             Lugares.Aparato a = opciones.get(i);
             Button boton = (Button) fila.getChildAt(i);
@@ -419,8 +423,16 @@ public final class Principal extends Activity {
                     : getString(R.string.manejar_solo, a.nombre));
             boton.setSelected(a == l.elegido());
             boton.setOnClickListener(v -> elegirAparato(l, a));
-            if (boton.isSelected()) marco.post(() -> mostrarOpcion(marco, boton));
+            if (boton.isSelected()) elegido = boton;
         }
+        // Solo si algo cambió: esto se repite en cada reintento del Wi-Fi, y quien está deslizando la fila la perdería bajo el dedo.
+        List<Object> ahora = new ArrayList<>(l.nombres(null));
+        ahora.add(l);
+        ahora.add(l.elegido());
+        if (ahora.equals(filaMostrada)) return;
+        filaMostrada = ahora;
+        View este = elegido;
+        marco.post(() -> mostrarOpcion(marco, este));
     }
 
     /** Desliza la fila lo justo para que se vea entera esa opción y asome la que sigue. */
@@ -820,7 +832,7 @@ public final class Principal extends Activity {
         asistente.empezar((marca, mando) -> {
             Lugares.Lugar l = destino == null ? new Lugares.Lugar(Lugares.libre(marca, nombresDeLugares())) : destino;
             Lugares.Aparato a = cual == null ? new Lugares.Aparato() : cual;
-            if (cual == null || a.nombre.equals(a.marca)) a.nombre = Lugares.libre(marca, l.nombres(cual)); // el puesto a mano se respeta
+            if (cual == null || a.nombre.matches(Pattern.quote(a.marca) + "( \\d+)?")) a.nombre = Lugares.libre(marca, l.nombres(cual)); // el puesto a mano se respeta
             a.marca = marca;
             a.mando = mando;
             if (cual == null) l.agregar(a);
@@ -934,7 +946,7 @@ public final class Principal extends Activity {
         otros.remove(desde);
         List<String> textos = new ArrayList<>();
         for (Lugares.Lugar l : otros) textos.add(l.nombre);
-        mostrar(new AlertDialog.Builder(this).setTitle(getString(R.string.mover_titulo, a.nombre))
+        mostrar(new AlertDialog.Builder(this).setTitle(getString(desde.aparatos.size() == 1 ? R.string.mover_titulo_ultimo : R.string.mover_titulo, a.nombre, desde.nombre))
                 .setItems(textos.toArray(new String[0]), (d, i) -> mover(a, desde, otros.get(i))).setNegativeButton(R.string.cancelar, null));
     }
 
