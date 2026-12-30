@@ -23,5 +23,5 @@ const correr = (clase, args) =>
 if (modo === "consola") correr("protocolo.Consola", args);
 else {
   correr("protocolo.Pruebas", []);
-  correr("infrarrojo.Pruebas", [join(root, "app", "src", "main", "res", "raw", "teles.txt")]);
+  correr("infrarrojo.Pruebas", ["teles.txt", "barras.txt"].map((f) => join(root, "app", "src", "main", "res", "raw", f)));
 }

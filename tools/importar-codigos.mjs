@@ -1,4 +1,4 @@
-// Genera app/src/main/res/raw/teles.txt con los controles de tele de Flipper-IRDB (CC0).
+// Genera teles.txt y barras.txt en app/src/main/res/raw/ con los controles de tele y de barra de sonido de Flipper-IRDB (CC0).
 //   git clone --depth 1 https://github.com/Lucaslhm/Flipper-IRDB <carpeta>
 //   node tools/importar-codigos.mjs <carpeta>
 // Solo entran controles con encendido y volumen, los botones que la app tiene, y sin repetidos.
@@ -12,14 +12,14 @@ if (!base) {
   console.error("Uso: node tools/importar-codigos.mjs <carpeta de Flipper-IRDB>");
   process.exit(1);
 }
-const destino = join(resolve(dirname(fileURLToPath(import.meta.url)), ".."), "app", "src", "main", "res", "raw", "teles.txt");
+const destino = join(resolve(dirname(fileURLToPath(import.meta.url)), ".."), "app", "src", "main", "res", "raw");
 
 // Tecla de Android → nombres en la base (en minúscula, sin espacios, guiones ni signos), el preferido primero.
 const BOTONES = {
   26: ["power", "onoff", "tvpower"],
   24: ["volup", "volumeup", "vol+"],
   25: ["voldn", "voldown", "volumedown", "vol-"],
-  164: ["mute"],
+  164: ["mute", "volumemute"],
   178: ["source", "input", "sources", "inputs", "inputtv"],
   19: ["up", "arrowup", "uparrow", "dpadup", "navup"],
   20: ["down", "arrowdown", "downarrow", "dpaddown", "navdown"],
@@ -35,9 +35,11 @@ const BOTONES = {
   166: ["chnext", "chup", "channelup", "chanup", "prup", "ch+"],
   167: ["chprev", "chdown", "channeldown", "chandown", "prdown", "ch-"],
 };
+/** En una barra de sonido estos nombres también son el volumen; en una tele podrían ser otra cosa. */
+const DE_BARRA = { 24: ["vup", "volplus", "mainup", "plus"], 25: ["vdwn", "volminus", "maindown", "minus"], 178: ["function", "inputsrc"] };
 // Carpetas que no son una marca que alguien vaya a buscar.
-const FUERA = new Set(["Android", "DU-1301", "FPD", "GuestTek", "Hotels", "Telecontrole"]);
-const NOMBRES = { FINLUX: "Finlux", Ffalcon: "FFalcon", MontgomeryWard: "Montgomery Ward", ContinentalEdison: "Continental Edison", AmazonBasics: "Amazon Basics", SkyVue: "SkyVue" };
+const FUERA = new Set(["BrandUnknown", "Android", "DU-1301", "FPD", "GuestTek", "Hotels", "Telecontrole"]);
+const NOMBRES = { FINLUX: "Finlux", Ffalcon: "FFalcon", MontgomeryWard: "Montgomery Ward", ContinentalEdison: "Continental Edison", AmazonBasics: "Amazon Basics", SkyVue: "SkyVue", Harman_Kardon: "Harman Kardon", PolkAudio: "Polk Audio", DutchOriginals: "Dutch Originals" };
 const PROTOCOLOS = new Set(["NEC", "NECext", "NEC42", "Pioneer", "Samsung32", "RC5", "RC5X", "RC6", "SIRC", "SIRC15", "SIRC20", "Kaseikyo", "RCA"]);
 /** Entre dos mensajes hay al menos este silencio; dentro de uno, nunca: el mayor de la base es el de Zenith, de 5 ms. */
 const PAUSA_US = 6000;
@@ -127,7 +129,7 @@ function leerRc5(us) {
   return bits[0] === "1" ? `${bits[1] === "1" ? "RC5" : "RC5X"}:${hex(bits.slice(3, 8))}:${hex(bits.slice(8))}` : null;
 }
 
-function mando(archivo) {
+function mando(archivo, masNombres) {
   const senales = new Map();
   let s = {};
   const cerrar = () => {
@@ -147,7 +149,7 @@ function mando(archivo) {
   cerrar();
   const r = new Map();
   for (const [tecla, nombres] of Object.entries(BOTONES)) {
-    const n = nombres.find((x) => senales.has(x));
+    const n = [...nombres, ...(masNombres[tecla] ?? [])].find((x) => senales.has(x));
     if (n) r.set(Number(tecla), senales.get(n));
   }
   const malas = new Set();
@@ -159,43 +161,49 @@ function mando(archivo) {
   return r;
 }
 
-const marcas = new Map();
-let leidos = 0, sinLoMinimo = 0;
-for (const a of archivos(join(base, "TVs"))) {
-  const partes = a.slice(join(base, "TVs").length + 1).split(/[\\/]/);
-  if (partes.length < 2 || FUERA.has(partes[0])) continue;
-  leidos++;
-  const m = mando(a);
-  if (![26, 24, 25].every((t) => m.has(t))) {
-    sinLoMinimo++;
-    continue;
-  }
-  const marca = NOMBRES[partes[0]] ?? partes[0];
-  if (!marcas.has(marca)) marcas.set(marca, []);
-  marcas.get(marca).push({ m, veces: 1 });
-}
-
 // Un control cuyos códigos están todos en otro más completo de la misma marca no agrega nada: le suma un voto.
 const contiene = (a, b) => [...b].every(([t, c]) => a.get(t) === c);
-let salida = 0;
-const lineas = [];
-for (const [marca, lista] of [...marcas].sort((a, b) => a[0].localeCompare(b[0], "es"))) {
-  lista.sort((a, b) => b.m.size - a.m.size);
-  const quedan = [];
-  for (const x of lista) {
-    const y = quedan.find((q) => contiene(q.m, x.m));
-    if (y) y.veces++;
-    else quedan.push(x);
-  }
-  // Votos de cada encendido: el que más controles comparten va primero.
-  const votos = new Map();
-  for (const x of quedan) votos.set(x.m.get(26), (votos.get(x.m.get(26)) ?? 0) + x.veces);
-  quedan.sort((a, b) => votos.get(b.m.get(26)) - votos.get(a.m.get(26)) || b.veces - a.veces || b.m.size - a.m.size);
-  for (const x of quedan) {
-    lineas.push(`${marca}\t${[...x.m].sort((a, b) => a[0] - b[0]).map(([t, c]) => `${t}=${c}`).join(",")}`);
-    salida++;
-  }
-}
 const commit = execFileSync("git", ["-C", base, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
-writeFileSync(destino, `# Generado por tools/importar-codigos.mjs desde https://github.com/Lucaslhm/Flipper-IRDB (CC0), commit ${commit}\n${lineas.join("\n")}\n`);
-console.log(`${leidos} controles leídos, ${sinLoMinimo} sin encendido o volumen, ${salida} escritos de ${marcas.size} marcas (${statSync(destino).size} bytes)`);
+
+function generar(carpeta, archivo, masNombres) {
+  const marcas = new Map();
+  let leidos = 0, sinLoMinimo = 0;
+  for (const a of archivos(join(base, carpeta))) {
+    const partes = a.slice(join(base, carpeta).length + 1).split(/[\\/]/);
+    if (partes.length < 2 || FUERA.has(partes[0])) continue;
+    leidos++;
+    const m = mando(a, masNombres);
+    if (![26, 24, 25].every((t) => m.has(t))) {
+      sinLoMinimo++;
+      continue;
+    }
+    const marca = NOMBRES[partes[0]] ?? partes[0];
+    if (!marcas.has(marca)) marcas.set(marca, []);
+    marcas.get(marca).push({ m, veces: 1 });
+  }
+
+  let salida = 0;
+  const lineas = [];
+  for (const [marca, lista] of [...marcas].sort((a, b) => a[0].localeCompare(b[0], "es"))) {
+    lista.sort((a, b) => b.m.size - a.m.size);
+    const quedan = [];
+    for (const x of lista) {
+      const y = quedan.find((q) => contiene(q.m, x.m));
+      if (y) y.veces++;
+      else quedan.push(x);
+    }
+    // Votos de cada encendido: el que más controles comparten va primero.
+    const votos = new Map();
+    for (const x of quedan) votos.set(x.m.get(26), (votos.get(x.m.get(26)) ?? 0) + x.veces);
+    quedan.sort((a, b) => votos.get(b.m.get(26)) - votos.get(a.m.get(26)) || b.veces - a.veces || b.m.size - a.m.size);
+    for (const x of quedan) {
+      lineas.push(`${marca}\t${[...x.m].sort((a, b) => a[0] - b[0]).map(([t, c]) => `${t}=${c}`).join(",")}`);
+      salida++;
+    }
+  }
+  writeFileSync(join(destino, archivo), `# Generado por tools/importar-codigos.mjs desde https://github.com/Lucaslhm/Flipper-IRDB (CC0), commit ${commit}\n${lineas.join("\n")}\n`);
+  console.log(`${archivo}: ${leidos} controles leídos, ${sinLoMinimo} sin encendido o volumen, ${salida} escritos de ${marcas.size} marcas (${statSync(join(destino, archivo)).size} bytes)`);
+}
+
+generar("TVs", "teles.txt", {});
+generar("SoundBars", "barras.txt", DE_BARRA);
