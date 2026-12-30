@@ -1,0 +1,135 @@
+// Genera app/src/main/res/raw/teles.txt con los controles de tele de Flipper-IRDB (CC0).
+//   git clone --depth 1 https://github.com/Lucaslhm/Flipper-IRDB <carpeta>
+//   node tools/importar-codigos.mjs <carpeta>
+// Solo entran controles con encendido y volumen, los botones que la app tiene, y sin repetidos.
+import { execFileSync } from "node:child_process";
+import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const base = process.argv[2];
+if (!base) {
+  console.error("Uso: node tools/importar-codigos.mjs <carpeta de Flipper-IRDB>");
+  process.exit(1);
+}
+const destino = join(resolve(dirname(fileURLToPath(import.meta.url)), ".."), "app", "src", "main", "res", "raw", "teles.txt");
+
+// Tecla de Android → nombres en la base (en minúscula, sin espacios, guiones ni signos), el preferido primero.
+const BOTONES = {
+  26: ["power", "onoff", "tvpower"],
+  24: ["volup", "volumeup", "vol+"],
+  25: ["voldn", "voldown", "volumedown", "vol-"],
+  164: ["mute"],
+  178: ["source", "input", "sources", "inputs", "inputtv"],
+  19: ["up", "arrowup", "uparrow", "dpadup", "navup"],
+  20: ["down", "arrowdown", "downarrow", "dpaddown", "navdown"],
+  21: ["left", "arrowleft", "leftarrow", "dpadleft", "navleft"],
+  22: ["right", "arrowright", "rightarrow", "dpadright", "navright"],
+  23: ["ok", "enter", "select"],
+  4: ["back", "return", "returnback", "backreturn"],
+  3: ["home", "smarthub"],
+  82: ["menu", "settings"],
+  85: ["playpause", "playpa", "play", "pauseplay"],
+  89: ["rewind", "rew", "fastrewind", "fastba", "fastback"],
+  90: ["fastforward", "fastfwd", "fastfo", "forward", "ff", "fwd"],
+  166: ["chnext", "chup", "channelup", "chanup", "prup", "ch+"],
+  167: ["chprev", "chdown", "channeldown", "chandown", "prdown", "ch-"],
+};
+// Carpetas que no son una marca que alguien vaya a buscar.
+const FUERA = new Set(["Android", "DU-1301", "FPD", "GuestTek", "Hotels", "Telecontrole"]);
+const NOMBRES = { FINLUX: "Finlux", Ffalcon: "FFalcon", MontgomeryWard: "Montgomery Ward", ContinentalEdison: "Continental Edison", AmazonBasics: "Amazon Basics", SkyVue: "SkyVue" };
+const PROTOCOLOS = new Set(["NEC", "NECext", "NEC42", "Pioneer", "Samsung32", "RC5", "RC5X", "RC6", "SIRC", "SIRC15", "SIRC20", "Kaseikyo", "RCA"]);
+const TOPE_US = 1_000_000;
+
+const normal = (n) => n.trim().toLowerCase().replace(/[\s_/&.|]+/g, "").replace(/(?<!^(vol|ch))[-+]/g, "");
+
+function archivos(dir) {
+  return readdirSync(dir).sort().flatMap((n) => {
+    const p = join(dir, n);
+    return statSync(p).isDirectory() ? archivos(p) : n.endsWith(".ir") ? [p] : [];
+  });
+}
+
+/** «01 02 00 00» → 0x0201 */
+const entero = (t) => t.trim().split(/\s+/).reduceRight((v, b) => v * 256 + parseInt(b, 16), 0);
+
+function codigo(s) {
+  if (s.type === "parsed") {
+    if (!PROTOCOLOS.has(s.protocol)) return null;
+    const d = entero(s.address), o = entero(s.command);
+    return Number.isInteger(d) && Number.isInteger(o) ? `${s.protocol}:${d.toString(16)}:${o.toString(16)}`.replace(/:[0-9a-f:]+$/, (x) => x.toUpperCase()) : null;
+  }
+  const d = (s.data ?? "").trim().split(/\s+/).map(Number);
+  const hz = Number(s.frequency);
+  if (d.length < 11 || d.some((x) => !Number.isInteger(x) || x <= 0) || !(hz >= 30000 && hz <= 57000)) return null;
+  let total = 0, n = 0;
+  while (n < d.length && total + d[n] <= TOPE_US) total += d[n++];
+  return `R:${hz}:${d.slice(0, n % 2 ? n : n - 1).join(".")}`; // termina en pulso
+}
+
+function mando(archivo) {
+  const senales = new Map();
+  let s = {};
+  const cerrar = () => {
+    if (!s.name) return;
+    const c = codigo(s), n = normal(s.name);
+    if (c && !senales.has(n)) senales.set(n, c);
+  };
+  for (const l of readFileSync(archivo, "utf8").split(/\r?\n/)) {
+    const m = /^(\w+):\s*(.*)$/.exec(l);
+    if (!m) continue;
+    if (m[1] === "name") {
+      cerrar();
+      s = {};
+    }
+    s[m[1]] = m[2];
+  }
+  cerrar();
+  const r = new Map();
+  for (const [tecla, nombres] of Object.entries(BOTONES)) {
+    const n = nombres.find((x) => senales.has(x));
+    if (n) r.set(Number(tecla), senales.get(n));
+  }
+  return r;
+}
+
+const marcas = new Map();
+let leidos = 0, sinLoMinimo = 0;
+for (const a of archivos(join(base, "TVs"))) {
+  const partes = a.slice(join(base, "TVs").length + 1).split(/[\\/]/);
+  if (partes.length < 2 || FUERA.has(partes[0])) continue;
+  leidos++;
+  const m = mando(a);
+  if (![26, 24, 25].every((t) => m.has(t))) {
+    sinLoMinimo++;
+    continue;
+  }
+  const marca = NOMBRES[partes[0]] ?? partes[0];
+  if (!marcas.has(marca)) marcas.set(marca, []);
+  marcas.get(marca).push({ m, veces: 1 });
+}
+
+// Un control cuyos códigos están todos en otro más completo de la misma marca no agrega nada: le suma un voto.
+const contiene = (a, b) => [...b].every(([t, c]) => a.get(t) === c);
+let salida = 0;
+const lineas = [];
+for (const [marca, lista] of [...marcas].sort((a, b) => a[0].localeCompare(b[0], "es"))) {
+  lista.sort((a, b) => b.m.size - a.m.size);
+  const quedan = [];
+  for (const x of lista) {
+    const y = quedan.find((q) => contiene(q.m, x.m));
+    if (y) y.veces++;
+    else quedan.push(x);
+  }
+  // Votos de cada encendido: el que más controles comparten va primero.
+  const votos = new Map();
+  for (const x of quedan) votos.set(x.m.get(26), (votos.get(x.m.get(26)) ?? 0) + x.veces);
+  quedan.sort((a, b) => votos.get(b.m.get(26)) - votos.get(a.m.get(26)) || b.veces - a.veces || b.m.size - a.m.size);
+  for (const x of quedan) {
+    lineas.push(`${marca}\t${[...x.m].sort((a, b) => a[0] - b[0]).map(([t, c]) => `${t}=${c}`).join(",")}`);
+    salida++;
+  }
+}
+const commit = execFileSync("git", ["-C", base, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+writeFileSync(destino, `# Generado por tools/importar-codigos.mjs desde https://github.com/Lucaslhm/Flipper-IRDB (CC0), commit ${commit}\n${lineas.join("\n")}\n`);
+console.log(`${leidos} controles leídos, ${sinLoMinimo} sin encendido o volumen, ${salida} escritos de ${marcas.size} marcas (${statSync(destino).size} bytes)`);
